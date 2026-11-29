@@ -75,6 +75,10 @@
             </p>
         {% endif %}
 
+        <div class="csa-row" style="gap: var(--csa-sp-2); flex-wrap: wrap; margin: var(--csa-sp-3) 0;">
+            {% include 'consumer_group/_email_preview_actions.html.twig' with { round: round, class: 'csa-btn csa-btn--sm' } only %}
+        </div>
+
         <form method="post" action="{{ path('consumer_group_announce', { id: round.id }) }}">
             <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_announce_' ~ round.id) }}">
 

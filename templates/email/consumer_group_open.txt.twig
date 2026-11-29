@@ -1,26 +1,26 @@
-Hola {{ partner.name }},
-
-Hemos abierto un pedido del grupo de consumo: «{{ round.title }}», de {{ round.producerNames }}.
+{{ round.title }}
+{% if round.ordersCloseAt %}Puedes apuntarte hasta el {{ round.ordersCloseAt|format_date('full', locale='es') }}.{% else %}Ya puedes apuntarte.{% endif %}
 {% if round.description %}
 {{ round.description }}
 {% endif %}
-{% if items|length %}
-Qué hay:
-{% for item in items %}- {{ item.name }} · {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}
-{% endfor %}{% if more_items > 0 %}Y {{ more_items }} producto{{ more_items == 1 ? '' : 's' }} más.
-{% endif %}{% endif %}
-{% if round.ordersCloseAt %}Puedes apuntarte hasta el {{ round.ordersCloseAt|format_date('full', locale='es') }}.{% else %}Ya puedes apuntarte.{% endif %}
-{% if round.deliveryDate %}{{ round.confirmed ? 'Se entrega' : 'Si el pedido sale adelante, se entrega' }} el {{ round.deliveryDate|format_date('full', locale='es') }} en tu punto de recogida, junto con la cesta.{% endif %}
 
 {% if round.confirmed %}Este pedido ya está confirmado: sale seguro. Si te apuntas, tu pedido es firme;
 en la web verás cuánto es y cómo pagarlo.
 {% else %}Apuntarte no te compromete todavía: algunos productores piden un mínimo, y hasta que no
 sepamos que se alcanza no se pide el pago. Si no sale, no pagas nada.
-{% endif %}{% if can_act %}
+{% endif %}{% if round.deliveryDate %}{{ round.confirmed ? 'Se entrega' : 'Si sale adelante, se entrega' }} el {{ round.deliveryDate|format_date('full', locale='es') }} en tu punto de recogida, junto con la cesta.
+{% endif %}
+{% if can_act %}
 Apúntate aquí: {{ url }}
 {% else %}
 Para apuntarte, dínoslo en el reparto o contesta a este correo.
 {% endif %}
+{% if items|length %}
+Qué hay:
+{% for item in items %}- {{ item.name }} · {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}
+{% endfor %}{% if more_items > 0 %}Y {{ more_items }} producto{{ more_items == 1 ? '' : 's' }} más.
+{% endif %}{% if can_act %}Ver todo en la web: {{ url }}
+{% endif %}{% endif %}
 Un abrazo,
 CSA Vega de Jarama
 https://csavegadejarama.org

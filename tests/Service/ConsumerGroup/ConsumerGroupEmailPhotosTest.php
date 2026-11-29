@@ -3,6 +3,8 @@
 namespace App\Tests\Service\ConsumerGroup;
 
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupRound;
+use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\Image;
 use App\Repository\ImageRepository;
 use App\Service\ConsumerGroup\ConsumerGroupEmailPhotos;
@@ -151,6 +153,80 @@ class ConsumerGroupEmailPhotosTest extends TestCase
     }
 
     /**
+     * La portada es la primera foto de los productos del pedido, en el orden en
+     * que se listan, reducida con el filtro de portada y incrustada.
+     */
+    public function testLaPortadaEsLaPrimeraFotoDelPedido(): void
+    {
+        $email = new Email();
+        $service = $this->service(
+            $this->repositoryWith([8 => $this->photo('b.png'), 9 => $this->photo('c.png')]),
+            $this->filters(ConsumerGroupEmailPhotos::COVER_FILTER),
+        );
+
+        $src = $service->embedCover($email, $this->round(5, [$this->product(7), $this->product(8), $this->product(9)]));
+
+        self::assertSame('cid:portada-5.jpg', $src);
+        $parts = $email->getAttachments();
+        self::assertCount(1, $parts);
+        self::assertSame('portada-5.jpg', $parts[0]->getName());
+        self::assertSame('inline', $parts[0]->getDisposition());
+    }
+
+    /**
+     * Sin ninguna foto en los productos, o con un pedido aún sin guardar, no hay
+     * portada: el correo sale sin ella.
+     */
+    public function testSinFotosOSinGuardarNoHayPortada(): void
+    {
+        $service = $this->service($this->repositoryWith([]));
+        $email = new Email();
+
+        self::assertNull($service->embedCover($email, $this->round(5, [$this->product(7)])));
+        self::assertNull($service->embedCover($email, $this->round(null, [$this->product(7)])));
+        self::assertSame([], $email->getAttachments());
+    }
+
+    /**
+     * El aviso sale a toda la asociación con la misma portada: se busca y se
+     * reduce una vez, y cada correo lleva su parte.
+     */
+    public function testLaPortadaSeCalculaUnaVezPorPedido(): void
+    {
+        $repository = $this->createMock(ImageRepository::class);
+        $repository->expects(self::once())->method('findOneForObjects')->willReturn([7 => $this->photo('a.png')]);
+        $filters = $this->filters(ConsumerGroupEmailPhotos::COVER_FILTER);
+        $filters->expects(self::once())->method('applyFilter');
+
+        $service = $this->service($repository, $filters);
+        $round = $this->round(5, [$this->product(7)]);
+        $first = new Email();
+        $second = new Email();
+        $service->embedCover($first, $round);
+        $service->embedCover($second, $round);
+
+        self::assertCount(1, $first->getAttachments());
+        self::assertCount(1, $second->getAttachments());
+    }
+
+    /**
+     * Pedido con los productos dados, como líneas.
+     *
+     * @param int|null                $id       id del pedido (null = sin guardar)
+     * @param list<ConsumerGroupProduct> $products productos, en el orden de la lista
+     */
+    private function round(?int $id, array $products): ConsumerGroupRound
+    {
+        $round = new ConsumerGroupRound();
+        (new \ReflectionProperty(ConsumerGroupRound::class, 'id'))->setValue($round, $id);
+        foreach ($products as $product) {
+            $round->addItem(new ConsumerGroupRoundItem($round, $product, '1.00'));
+        }
+
+        return $round;
+    }
+
+    /**
      * @param ImageRepository    $repository fotos por id de producto
      * @param FilterManager|null $filters    reductor (por defecto, devuelve {@see self::THUMB})
      * @param LoggerInterface|null $logger   log
@@ -174,11 +250,11 @@ class ConsumerGroupEmailPhotosTest extends TestCase
     /**
      * Reductor que devuelve una miniatura JPEG.
      */
-    private function filters(): FilterManager
+    private function filters(string $filter = ConsumerGroupEmailPhotos::FILTER): FilterManager
     {
         $filters = $this->createMock(FilterManager::class);
         $filters->method('applyFilter')
-            ->with(self::isInstanceOf(Binary::class), ConsumerGroupEmailPhotos::FILTER)
+            ->with(self::isInstanceOf(Binary::class), $filter)
             ->willReturn(new Binary(self::THUMB, 'image/jpeg', 'jpeg'));
 
         return $filters;

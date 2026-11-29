@@ -10,6 +10,7 @@ use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\MarkupType;
 use App\Entity\Partner;
 use App\Entity\Producer;
+use App\Entity\User;
 use App\Form\ConsumerGroupRoundType;
 use App\Repository\ConsumerGroupEventLogRepository;
 use App\Repository\ConsumerGroupOrderLineRepository;
@@ -31,6 +32,7 @@ use App\Service\ConsumerGroup\ProducerOrderCsv;
 use App\Service\ConsumerGroup\RoundItemEditor;
 use App\Service\ConsumerGroup\RoundPricing;
 use App\Service\ConsumerGroup\RoundStateMachine;
+use App\Service\Email\EmailPreviewFactory;
 use App\Service\Notification\NotificationPreferences;
 use App\Service\Notification\NotificationTopic;
 use Doctrine\ORM\EntityManagerInterface;
@@ -38,6 +40,8 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -766,6 +770,61 @@ class ConsumerGroupController extends AbstractController
             'round' => $round,
             'audience' => $announcer->audience(),
         ]);
+    }
+
+    /**
+     * Vista previa del correo de «pedido abierto» de ESTE pedido, tal como lo
+     * recibiría quien la mira. No envía nada.
+     */
+    #[Route('/{id}/announce/preview', name: 'consumer_group_announce_preview', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function announcePreview(ConsumerGroupRound $round, EmailPreviewFactory $previews): Response
+    {
+        return new Response($previews->renderOpenEmail($round, $this->viewerPartner()));
+    }
+
+    /**
+     * Manda el correo de «pedido abierto» de este pedido SOLO a quien lo pide,
+     * para verlo en su bandeja real antes de avisar a la asociación.
+     *
+     * No deja constancia de aviso ni toca el registro de envíos: es una prueba.
+     */
+    #[Route('/{id}/announce/test', name: 'consumer_group_announce_test', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function announceTest(Request $request, ConsumerGroupRound $round, EmailPreviewFactory $previews, MailerInterface $mailer): Response
+    {
+        $back = $this->redirectToRoute('consumer_group_show', ['id' => $round->getId()]);
+        if (!$this->isCsrfTokenValid('consumer_group_announce_test_'.$round->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('warning', 'Token de seguridad inválido.');
+
+            return $back;
+        }
+
+        $user = $this->getUser();
+        $address = $user instanceof User ? (string) $user->getEmail() : '';
+        if ('' === $address) {
+            $this->addFlash('warning', 'Tu cuenta no tiene correo al que mandar la prueba.');
+
+            return $back;
+        }
+
+        try {
+            $mailer->send($previews->openTestEmail($round, $this->viewerPartner(), $address));
+            $this->addFlash('success', sprintf('Prueba enviada a %s.', $address));
+        } catch (TransportExceptionInterface $e) {
+            $this->addFlash('error', sprintf('No se pudo enviar la prueba: %s', $e->getMessage()));
+        }
+
+        return $back;
+    }
+
+    /**
+     * La socia asociada a quien está mirando; si la cuenta no tiene ficha de
+     * socia (una administradora sin cesta), una de ejemplo para el saludo.
+     */
+    private function viewerPartner(): Partner
+    {
+        $user = $this->getUser();
+
+        return ($user instanceof User ? $user->getPartner() : null) ?? (new Partner())->setName('Ejemplo');
     }
 
     /**

@@ -200,6 +200,54 @@ class ConsumerGroupAnnouncerTest extends TestCase
     }
 
     /**
+     * El correo es un boletín corto: lista sólo los primeros productos y dice
+     * cuántos quedan fuera, para que el botón no se vaya fuera de la pantalla.
+     */
+    public function testElCorreoListaSoloLosPrimerosProductos(): void
+    {
+        $extra = ConsumerGroupAnnouncer::EMAIL_ITEMS + 2;
+        $producer = $this->round->getProducers()->first();
+        for ($i = 1; $i < $extra; ++$i) {
+            $product = (new ConsumerGroupProduct())->setName('Producto ' . $i)->setUnit((new ConsumerGroupUnit())->setName('kg'));
+            $producer->addProduct($product);
+            $this->round->addItem(new ConsumerGroupRoundItem($this->round, $product, '3.00'));
+        }
+
+        $list = ConsumerGroupAnnouncer::emailItems($this->round);
+
+        self::assertCount(ConsumerGroupAnnouncer::EMAIL_ITEMS, $list['items']);
+        self::assertSame(2, $list['more_items']);
+    }
+
+    /**
+     * El correo lleva la portada incrustada que le da el servicio de fotos, y la
+     * pasa a la plantilla junto con los enlaces.
+     */
+    public function testElCorreoLlevaLaPortadaIncrustada(): void
+    {
+        $photos = $this->createMock(ConsumerGroupEmailPhotos::class);
+        $photos->expects(self::once())->method('embedCover')->willReturn('cid:portada-9.jpg');
+
+        $email = $this->announcer(photos: $photos)->openEmail($this->round, $this->active[0], 'una@example.com', 'https://x/pedido', 'https://x/avisos');
+
+        $context = $email->getContext();
+        self::assertSame('cid:portada-9.jpg', $context['cover']);
+        self::assertSame('https://x/pedido', $context['url']);
+        self::assertTrue($context['can_act']);
+        self::assertSame('Pedido abierto: Aceite de la cooperativa', $email->getSubject());
+    }
+
+    /**
+     * Un pedido sin foto en ningún producto sale igual: sin portada, no sin correo.
+     */
+    public function testElCorreoSaleSinPortadaSiNoHayFotos(): void
+    {
+        $email = $this->announcer()->openEmail($this->round, $this->active[0], 'una@example.com', 'https://x/pedido', 'https://x/avisos');
+
+        self::assertNull($email->getContext()['cover']);
+    }
+
+    /**
      * Un socix de prueba con correo.
      */
     private function partner(string $email): Partner
@@ -229,6 +277,7 @@ class ConsumerGroupAnnouncerTest extends TestCase
         ?NotificationPreferences $preferences = null,
         ?EffectLedger $ledger = null,
         bool $emailEnabled = true,
+        ?ConsumerGroupEmailPhotos $photos = null,
     ): ConsumerGroupAnnouncer {
         $partners = $this->createMock(PartnerRepository::class);
         $partners->method('findActiveMembers')->willReturn($this->active);
@@ -278,7 +327,7 @@ class ConsumerGroupAnnouncerTest extends TestCase
             $settings,
             $accessPolicy,
             $urls,
-            $this->createMock(ConsumerGroupEmailPhotos::class),
+            $photos ?? $this->createMock(ConsumerGroupEmailPhotos::class),
             $this->createMock(LoggerInterface::class),
         );
     }

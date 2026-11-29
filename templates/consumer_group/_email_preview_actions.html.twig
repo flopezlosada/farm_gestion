@@ -1,0 +1,16 @@
+{# ============================================================
+ # Vista previa del correo de «pedido abierto» y envío de prueba a uno mismo.
+ # Se enseña donde se decide avisar (ficha del pedido y paso de aviso): ver el
+ # correo ANTES de mandarlo a toda la asociación.
+ #
+ # Recibe:
+ #   - round  ConsumerGroupRound
+ #   - class  clase CSS de los botones (opcional)
+ # ============================================================ #}
+<a href="{{ path('consumer_group_announce_preview', { id: round.id }) }}" target="_blank" rel="noopener" class="{{ class|default('csa-btn') }}">
+    <i class="fa fa-eye"></i> Vista previa del correo
+</a>
+<form method="post" action="{{ path('consumer_group_announce_test', { id: round.id }) }}" style="display:inline;">
+    <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_announce_test_' ~ round.id) }}">
+    <button type="submit" class="{{ class|default('csa-btn') }}"><i class="fa fa-paper-plane"></i> Enviarme una prueba</button>
+</form>

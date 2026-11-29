@@ -1,66 +1,71 @@
 {# ============================================================
- # Aviso de que hay un pedido del grupo de consumo abierto.
+ # Aviso de que hay un pedido del grupo de consumo abierto, en formato de
+ # boletín: se lee de arriba abajo y el botón queda a la vista sin desplazarse.
  #
- # Va a toda socix activa que no haya silenciado el tema, así que
- # lleva SIEMPRE el pie para apagarlo: un aviso que llega sin
- # haberlo pedido tiene que decir cómo dejar de recibirlo.
+ # Orden: texto de la bandeja (preheader) → título enlazado → fecha de cierre →
+ # portada → descripción → aviso de compromiso → botón → lista corta de
+ # productos → botón repetido.
+ #
+ # Va a toda socix activa que no haya silenciado el tema, así que lleva SIEMPRE
+ # el pie para apagarlo: un aviso que llega sin haberlo pedido tiene que decir
+ # cómo dejar de recibirlo.
  #
  # El servicio pasa:
  #   - partner          Partner destinataria
  #   - round            ConsumerGroupRound abierto
  #   - items            los productos que se listan (los primeros)
  #   - more_items       cuántos quedan fuera de la lista
- #   - photos           `src` de la miniatura por id de producto
+ #   - cover            `src` (cid) de la portada incrustada, o null si no hay foto
  #   - url              ficha del pedido en el panel
  #   - preferences_url  pantalla de avisos
- #   - can_act          si puede entrar en la web (si no, sin botón)
+ #   - can_act          si puede entrar en la web (si no, sin enlaces ni botón)
+ #
+ # El logo, el ancho, los colores y la firma vienen del envoltorio común.
  # ============================================================ #}
-<!doctype html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <title>Pedido abierto · Grupo de consumo · CSA Vega de Jarama</title>
-</head>
-<body style="font-family: Arial, sans-serif; color: #333; max-width: 580px; margin: 0 auto; padding: 24px;">
+{% extends 'email/_layout.html.twig' %}
 
-    <h2 style="color: #5a8f3d; margin-top: 0;">Hola {{ partner.name }},</h2>
+{% block title %}Pedido abierto · Grupo de consumo · CSA Vega de Jarama{% endblock %}
 
-    <p>Hemos abierto un pedido del grupo de consumo: <strong>«{{ round.title }}»</strong>,
-       de {{ round.producerNames }}.</p>
+{# Lo que enseña la bandeja junto al asunto: lo que decide si se abre. #}
+{% block preheader %}{% if round.ordersCloseAt %}Hasta el {{ round.ordersCloseAt|format_date(pattern='EEEE d', locale='es') }} · {% endif %}de {{ round.producerNames }}{% endblock %}
 
-    {% if round.description %}
-        <p>{{ round.description|nl2br }}</p>
-    {% endif %}
+{% block heading %}
+    {% if can_act %}<a href="{{ url }}" style="color:#1c1d1a; text-decoration:none;">{{ round.title }}</a>{% else %}{{ round.title }}{% endif %}
+{% endblock %}
 
-    {% if items|length %}
-        <h3 style="color: #5a8f3d;">Qué hay</h3>
-        {% include 'email/_consumer_group_items.html.twig' with {
-            rows: items|map(item => {product: item.product, label: item.name ~ ' · ' ~ item.price|number_format(2, ',', '.') ~ ' € / ' ~ item.unit}),
-            photos: photos,
-        } only %}
-        {% if more_items > 0 %}
-            <p style="color: #777;">Y {{ more_items }} producto{{ more_items == 1 ? '' : 's' }} más.</p>
-        {% endif %}
-    {% endif %}
-
-    <p>
+{% block content %}
+    <p style="margin:0 0 20px; color:#5a5b56;">
         {% if round.ordersCloseAt %}
-            Puedes apuntarte hasta el <strong>{{ round.ordersCloseAt|format_date('full', locale='es') }}</strong>.
+            Puedes apuntarte hasta el <strong style="color:#1c1d1a;">{{ round.ordersCloseAt|format_date('full', locale='es') }}</strong>.
         {% else %}
             Ya puedes apuntarte.
         {% endif %}
-        {% if round.deliveryDate %}
-            {{ round.confirmed ? 'Se entrega' : 'Si el pedido sale adelante, se entrega' }} el
-            <strong>{{ round.deliveryDate|format_date('full', locale='es') }}</strong> en tu punto de recogida,
-            junto con la cesta.
-        {% endif %}
     </p>
+
+    {% if cover %}
+        {# La portada, grande y enlazada: es lo que invita a pulsar. El ancho en
+           atributo y en estilo: Outlook sólo respeta el atributo. #}
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;">
+            <tr>
+                <td>
+                    {% if can_act %}<a href="{{ url }}" style="text-decoration:none;">{% endif %}
+                    <img src="{{ cover }}" alt="{{ round.title }}" width="508"
+                         style="display:block; width:100%; max-width:508px; height:auto; border:0; border-radius:8px;">
+                    {% if can_act %}</a>{% endif %}
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+
+    {% if round.description %}
+        <p style="margin:0 0 20px;">{{ round.description|nl2br }}</p>
+    {% endif %}
 
     {# Sin confirmar, el apunte NO es vinculante hasta que se llega al mínimo
      # del productor: decirlo evita que alguien pague antes de tiempo algo que
      # puede caerse. Confirmado (sin mínimo, o ya alcanzado), es lo contrario:
      # apuntarse es firme, y hay que decirlo igual de claro. #}
-    <p style="background: #f4f7f0; border-left: 3px solid #5a8f3d; padding: 12px 16px;">
+    <p style="margin:0 0 4px; background:#f4f7f0; border-left:3px solid #4a7c3a; padding:12px 16px; font-size:14px;">
         {% if round.confirmed %}
             Este pedido ya está confirmado: sale seguro. Si te apuntas, tu pedido es firme;
             en la web verás cuánto es y cómo pagarlo.
@@ -68,29 +73,48 @@
             Apuntarte no te compromete todavía: algunos productores piden un mínimo, y hasta que
             no sepamos que se alcanza no se pide el pago. Si no sale, no pagas nada.
         {% endif %}
+        {% if round.deliveryDate %}
+            {{ round.confirmed ? 'Se entrega' : 'Si sale adelante, se entrega' }} el
+            <strong>{{ round.deliveryDate|format_date('full', locale='es') }}</strong> en tu punto de recogida,
+            junto con la cesta.
+        {% endif %}
     </p>
 
     {% if can_act %}
-        <p style="text-align: center; margin: 24px 0;">
-            <a href="{{ url }}"
-               style="background: #5a8f3d; color: #fff; text-decoration: none; padding: 12px 22px; border-radius: 6px; display: inline-block;">
-                Apuntarme
-            </a>
-        </p>
+        {% include 'email/_button.html.twig' with { url: url, label: 'Apúntate aquí' } only %}
     {% else %}
-        <p>Para apuntarte, dínoslo en el reparto o contesta a este correo.</p>
+        <p style="margin:20px 0;">Para apuntarte, dínoslo en el reparto o contesta a este correo.</p>
     {% endif %}
 
-    <p style="margin-top: 32px; color: #777; font-size: 13px;">
-        Un abrazo,<br>
-        CSA Vega de Jarama<br>
-        <a href="https://csavegadejarama.org">csavegadejarama.org</a>
-    </p>
+    {% if items|length %}
+        <div style="font-family:Helvetica,Arial,sans-serif; font-size:11px; letter-spacing:1.5px; text-transform:uppercase; color:#8a8b85; margin:28px 0 6px;">
+            Qué hay
+        </div>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+            {% for item in items %}
+                <tr>
+                    <td style="padding:7px 12px 7px 0; border-top:1px solid #efeadb;">{{ item.name }}</td>
+                    <td align="right" style="padding:7px 0; border-top:1px solid #efeadb; white-space:nowrap; color:#5a5b56;">
+                        {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+        {% if more_items > 0 %}
+            <p style="margin:10px 0 0; color:#5a5b56;">Y {{ more_items }} producto{{ more_items == 1 ? '' : 's' }} más.</p>
+        {% endif %}
+        {% if can_act %}
+            <p style="margin:10px 0 0;">
+                <a href="{{ url }}" style="color:#4a7c3a;">Ver todo en la web</a>
+            </p>
+            {% include 'email/_button.html.twig' with { url: url, label: 'Apúntate aquí' } only %}
+        {% endif %}
+    {% endif %}
+{% endblock %}
 
-    <p style="color: #999; font-size: 12px;">
+{% block footnote %}
+    <div style="margin-top:16px; padding-top:14px; border-top:1px solid #e6e0d0; font-size:12px; color:#8a8b85;">
         ¿No quieres estos avisos? Puedes apagarlos en
-        <a href="{{ preferences_url }}">tus avisos</a> sin perder el de tu cesta.
-    </p>
-
-</body>
-</html>
+        <a href="{{ preferences_url }}" style="color:#8a8b85;">tus avisos</a> sin perder el de tu cesta.
+    </div>
+{% endblock %}
