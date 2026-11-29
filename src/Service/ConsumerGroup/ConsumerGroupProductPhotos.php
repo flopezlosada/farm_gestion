@@ -78,11 +78,20 @@ class ConsumerGroupProductPhotos
      */
     private function addPhoto(ConsumerGroupProduct $product, File $file, string $title): void
     {
+        $this->addPhotoTo(ConsumerGroupProduct::OBJECT_CLASS, (int) $product->getId(), $file, $title);
+    }
+
+    /**
+     * Persiste una foto colgada de cualquier entidad con media polimórfica (producto
+     * o familia).
+     */
+    public function addPhotoTo(string $objectClass, int $foreignKey, File $file, string $title): void
+    {
         $image = new Image();
         $image->setFile($file);
         $image->setTitle($title);
-        $image->setObjectClass(ConsumerGroupProduct::OBJECT_CLASS);
-        $image->setForeignKey((string) $product->getId());
+        $image->setObjectClass($objectClass);
+        $image->setForeignKey((string) $foreignKey);
         $image->setSingle(false);
         $this->em->persist($image);
     }

@@ -17,7 +17,11 @@
             {% block body %}
                 {% import '_macros/csa.html.twig' as csa %}
                 <div class="csa-form-grid">
-                    {{ csa.field(form.name, 'Producto', { full: true }) }}
+                    {% if form.name is defined %}
+                        {{ csa.field(form.name, 'Producto', { full: true }) }}
+                    {% else %}
+                        {{ csa.field(form.variantLabel, 'Variante', { full: true }) }}
+                    {% endif %}
                     {{ csa.field(form.category, 'Categoría') }}
 
                     {# data-csa-no-search: son ~20 palabras cortas para ojear, no
@@ -69,7 +73,7 @@
 {% if app.request.query.get('select') == 'name' %}
     <script>
         (function () {
-            var input = document.getElementById({{ form.name.vars.id|json_encode|raw }});
+            var input = document.getElementById({{ (form.name is defined ? form.name : form.variantLabel).vars.id|json_encode|raw }});
             if (input) { input.focus(); input.select(); }
         })();
     </script>

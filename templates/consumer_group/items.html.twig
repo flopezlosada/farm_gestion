@@ -138,14 +138,32 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% for product in catalog %}
+                                    {% for group in catalog_groups %}
+                                    {% if group.family %}
+                                        {# Cabecera de la familia: el mismo precio para todas sus variantes de un
+                                         # golpe (se copia a cada fila, que se sigue pudiendo cambiar a mano). #}
+                                        <tr class="cg-family-row" data-cg-family>
+                                            <td class="tight"><input type="checkbox" data-cg-family-include aria-label="Incluir todas las variantes de {{ group.family.name }}"></td>
+                                            <td>
+                                                <strong>{{ group.family.name }}</strong>
+                                                <span class="csa-muted">· {{ group.entries|length }} variantes</span>
+                                            </td>
+                                            <td class="{{ managed ? '' : 'tight ' }}cg-cell-price">
+                                                <input type="number" min="0" step="0.01" inputmode="decimal" class="csa-input"
+                                                       data-cg-family-price placeholder="Mismo precio" aria-label="Mismo precio para todas las variantes de {{ group.family.name }}"
+                                                       {{ breakdown_only|default(false) ? 'disabled' : '' }}>
+                                            </td>
+                                            {% if managed %}<td colspan="2"></td>{% endif %}
+                                        </tr>
+                                    {% endif %}
+                                    {% for product in group.entries %}
                                         {% set is_locked = locked_product_ids[product.id]|default(false) %}
                                         <tr class="{{ is_locked ? 'cg-row-locked' : '' }}">
                                             <td class="tight">
                                                 <input type="checkbox" name="include[{{ product.id }}]" value="1" {{ included[product.id]|default(false) ? 'checked' : '' }} {{ breakdown_only|default(false) ? 'disabled' : '' }}>
                                             </td>
                                             <td>
-                                                {{ product.name }} <span class="csa-muted">/ {{ product.unit }}</span>
+                                                {% if product.isVariant %}<span class="cg-variant-indent">{{ product.variantLabel }}</span>{% else %}{{ product.name }}{% endif %} <span class="csa-muted">/ {{ product.unit }}</span>
                                                 {% if round.mixed %}<div class="csa-muted" style="font-size: .8em;">{{ product.producer }}</div>{% endif %}
                                                 {% if product.description %}<div class="csa-muted" style="font-size: .85em;">{{ product.description|striptags|u.truncate(80, '…', false) }}</div>{% endif %}
                                             </td>
@@ -220,6 +238,7 @@
                                             {% endif %}
                                         </tr>
                                     {% endfor %}
+                                    {% endfor %}
                                 </tbody>
                             </table>
                         </div>
@@ -257,6 +276,8 @@
         .cg-review { display: flex; align-items: flex-start; gap: var(--csa-sp-2); font-weight: 400; font-size: .85em; flex-basis: 100%; }
         .cg-review input { width: auto; height: auto; margin-top: 3px; }
         .cg-cell-price select.csa-input { width: auto; }
+        .cg-family-row td { background: var(--prl-sage-l, #eaf0e2); }
+        .cg-variant-indent { padding-left: var(--csa-sp-4); }
         .cg-row-locked { background: var(--prl-sage-l, #eaf0e2); }
         {# Sin nowrap: "€/garrafa de 5 L" es más ancho que la columna (190px,
            table-layout: fixed) y desbordaba la fila hacia la derecha,
@@ -275,6 +296,39 @@
 
 {% block more_js %}
     {{ parent() }}
+    <script>
+        {# Cabecera de familia: «incluir todas» marca las variantes que la siguen, y
+           «mismo precio» lo copia a las filas de precio simple. Solo rellena campos:
+           lo que se envía sigue siendo un precio e «include» por producto. #}
+        (function () {
+            document.querySelectorAll('[data-cg-family]').forEach(function (head) {
+                var rows = [];
+                for (var row = head.nextElementSibling; row && !row.hasAttribute('data-cg-family'); row = row.nextElementSibling) {
+                    if (!row.querySelector('input[name^="include["]')) { break; }
+                    rows.push(row);
+                }
+                var include = head.querySelector('[data-cg-family-include]');
+                var price = head.querySelector('[data-cg-family-price]');
+                if (include) {
+                    include.checked = rows.length > 0 && rows.every(function (r) { return r.querySelector('input[name^="include["]').checked; });
+                    include.addEventListener('change', function () {
+                        rows.forEach(function (r) { var c = r.querySelector('input[name^="include["]'); if (!c.disabled) { c.checked = include.checked; } });
+                    });
+                }
+                if (price) {
+                    price.addEventListener('input', function () {
+                        rows.forEach(function (r) {
+                            var field = r.querySelector('input[name^="price["], input.cg-producer-price');
+                            if (field && !field.disabled) {
+                                field.value = price.value;
+                                field.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                        });
+                    });
+                }
+            });
+        })();
+    </script>
     {% if managed %}
     <script>
         {# Precio final en vivo. Misma aritmética que App\Service\ConsumerGroup\Markup
