@@ -2,7 +2,6 @@
 
 namespace App\Form;
 
-use App\Service\ConsumerGroup\VariantLabels;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -37,11 +36,11 @@ class ConsumerGroupFamilyType extends AbstractType
                 'required' => false,
                 'attr'     => ['rows' => 3],
             ])
-            ->add('options', TextareaType::class, [
-                'label'       => 'Opciones',
-                'help'        => 'Una línea por atributo, con sus valores separados por comas. Se crea una variante por cada combinación (máx. '.VariantLabels::MAX_VARIANTS.').',
-                'attr'        => ['rows' => 3, 'placeholder' => "Color: roja, azul\nTalla: S, M, L"],
-                'constraints' => [new Assert\NotBlank()],
+            ->add('firstVariant', TextType::class, [
+                'label'       => 'Primera variante',
+                'help'        => 'Lo que la distingue: la talla, el color, el formato… Las demás se añaden desde la ficha del artículo, una a una.',
+                'attr'        => ['placeholder' => 'S', 'maxlength' => 120],
+                'constraints' => [new Assert\NotBlank(), new Assert\Length(max: 120)],
             ])
             ->add('photos', FileType::class, [
                 'label'       => 'Fotos',

@@ -18,7 +18,7 @@ use App\Service\AppSettings;
  */
 class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
 {
-    public function testAltaGeneraUnaVariantePorCombinacion(): void
+    public function testAltaCreaLaFamiliaConSuPrimeraVariante(): void
     {
         $client = $this->createAuthenticatedClient();
         static::getContainer()->get(AppSettings::class)->setBool(AppSettings::FEATURE_GRUPO_CONSUMO, true);
@@ -27,10 +27,10 @@ class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
 
         $url = '/gestion/consumer-group/producers/' . $producer->getId() . '/families/new';
         $crawler = $client->request('GET', $url);
-        $form = $crawler->selectButton('Crear artículo y variantes')->form([
-            'consumer_group_family[name]'    => 'Camiseta CSA',
-            'consumer_group_family[unit]'    => (string) $unit->getId(),
-            'consumer_group_family[options]' => "Color: roja, azul\nTalla: S, M, L",
+        $form = $crawler->selectButton('Crear artículo')->form([
+            'consumer_group_family[name]'         => 'Camiseta CSA',
+            'consumer_group_family[unit]'         => (string) $unit->getId(),
+            'consumer_group_family[firstVariant]' => 'S',
         ]);
         $client->submit($form);
 
@@ -39,11 +39,11 @@ class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
         $family = $em->getRepository(ConsumerGroupProductFamily::class)->findOneBy(['name' => 'Camiseta CSA']);
         self::assertNotNull($family);
         self::assertResponseRedirects('/gestion/consumer-group/families/' . $family->getId());
-        self::assertCount(6, $family->getVariants());
-        self::assertSame('Camiseta CSA · Roja / S', $family->getVariants()->first()->getName());
+        self::assertCount(1, $family->getVariants());
+        self::assertSame('Camiseta CSA · S', $family->getVariants()->first()->getName());
     }
 
-    public function testOpcionesInvalidasNoCreanNada(): void
+    public function testSinPrimeraVarianteNoSeCreaNada(): void
     {
         $client = $this->createAuthenticatedClient();
         static::getContainer()->get(AppSettings::class)->setBool(AppSettings::FEATURE_GRUPO_CONSUMO, true);
@@ -51,16 +51,42 @@ class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
         $unit = $this->unidad();
 
         $crawler = $client->request('GET', '/gestion/consumer-group/producers/' . $producer->getId() . '/families/new');
-        $form = $crawler->selectButton('Crear artículo y variantes')->form([
-            'consumer_group_family[name]'    => 'Sin opciones',
-            'consumer_group_family[unit]'    => (string) $unit->getId(),
-            'consumer_group_family[options]' => 'Color: , ,',
+        $form = $crawler->selectButton('Crear artículo')->form([
+            'consumer_group_family[name]'         => 'Sin variante',
+            'consumer_group_family[unit]'         => (string) $unit->getId(),
+            'consumer_group_family[firstVariant]' => '',
         ]);
         $client->submit($form);
 
         self::assertResponseIsSuccessful();
         $em = self::getContainer()->get('doctrine')->getManager();
-        self::assertNull($em->getRepository(ConsumerGroupProductFamily::class)->findOneBy(['name' => 'Sin opciones']));
+        self::assertNull($em->getRepository(ConsumerGroupProductFamily::class)->findOneBy(['name' => 'Sin variante']));
+    }
+
+    public function testLasVariantesSeAnadenUnaAUnaYHeredanLaUnidad(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        static::getContainer()->get(AppSettings::class)->setBool(AppSettings::FEATURE_GRUPO_CONSUMO, true);
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $producer = (new Producer())->setName('Merch ' . uniqid());
+        $family = (new ConsumerGroupProductFamily())->setProducer($producer)->setName('Camiseta CSA');
+        $first = (new ConsumerGroupProduct())->setUnit($this->unidad());
+        $family->addVariant($first, 'S');
+        foreach ([$producer, $family, $first] as $entity) {
+            $em->persist($entity);
+        }
+        $em->flush();
+
+        $crawler = $client->request('GET', '/gestion/consumer-group/families/' . $family->getId());
+        $form = $crawler->filter('form[action$="/variants"]')->form(['label' => 'M']);
+        $client->submit($form);
+
+        $em->clear();
+        $family = $em->find(ConsumerGroupProductFamily::class, $family->getId());
+        self::assertCount(2, $family->getVariants());
+        $labels = $family->getVariants()->map(static fn (ConsumerGroupProduct $variant): ?string => $variant->getVariantLabel())->toArray();
+        self::assertContains('M', $labels);
+        self::assertSame($first->getUnit()->getId(), $family->getVariants()->last()->getUnit()->getId());
     }
 
     public function testElCsvDelProductorLeeFamiliaYVariante(): void

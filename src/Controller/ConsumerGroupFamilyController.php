@@ -10,10 +10,8 @@ use App\Form\ConsumerGroupFamilyType;
 use App\Form\ImageType;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
 use App\Service\ConsumerGroup\ConsumerGroupFamilies;
-use App\Service\ConsumerGroup\VariantLabels;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,8 +30,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ConsumerGroupFamilyController extends AbstractController
 {
     /**
-     * Alta de una familia: de las opciones («Color: roja, azul» × «Talla: S, M, L»)
-     * salen todas las variantes de una vez.
+     * Alta de una familia con su primera variante. Las demás se añaden de una en una
+     * desde su ficha: cada variante es un producto con su etiqueta, su precio y su foto.
      */
     #[Route('/gestion/consumer-group/producers/{id}/families/new', name: 'consumer_group_family_new', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
     public function new(Request $request, Producer $producer, ConsumerGroupFamilies $families, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
@@ -43,29 +41,21 @@ class ConsumerGroupFamilyController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $form->getData();
-            try {
-                $labels = VariantLabels::fromSpec((string) $data['options']);
-            } catch (\InvalidArgumentException $e) {
-                $form->get('options')->addError(new FormError($e->getMessage()));
-            }
+            $family = $families->create(
+                $producer,
+                (string) $data['name'],
+                $data['description'],
+                $data['category'],
+                $data['unit'],
+                (bool) $data['halfUnits'],
+                (string) $data['firstVariant'],
+                $form->get('photos')->getData() ?? [],
+            );
+            $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Artículo "%s" añadido al catálogo de %s.', $family->getName(), $producer));
+            $em->flush();
+            $this->addFlash('success', 'Artículo creado. Añade ahora el resto de variantes.');
 
-            if ($form->isValid()) {
-                $family = $families->create(
-                    $producer,
-                    (string) $data['name'],
-                    $data['description'],
-                    $data['category'],
-                    $data['unit'],
-                    (bool) $data['halfUnits'],
-                    $labels,
-                    $form->get('photos')->getData() ?? [],
-                );
-                $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Artículo "%s" añadido con %d variantes al catálogo de %s.', $family->getName(), count($labels), $producer));
-                $em->flush();
-                $this->addFlash('success', sprintf('Artículo creado con %d variantes.', count($labels)));
-
-                return $this->redirectToRoute('consumer_group_family_show', ['id' => $family->getId()]);
-            }
+            return $this->redirectToRoute('consumer_group_family_show', ['id' => $family->getId()]);
         }
 
         return $this->render('consumer_group_family/new.html.twig', [
