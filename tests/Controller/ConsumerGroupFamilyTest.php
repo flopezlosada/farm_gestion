@@ -66,6 +66,10 @@ class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('form[action$="/variants"]'), 'Una variante no gana variantes desde su ficha.');
         self::assertGreaterThan(0, $crawler->filter('a[href="/gestion/consumer-group/families/' . $family->getId() . '"]')->count(), 'Enlaza con su artículo.');
+
+        $crawler = $client->request('GET', '/gestion/consumer-group/producers/' . $family->getProducer()->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('tr.cg-family-row img.cg-cat-row__photo'), 'La foto que tenía el producto se ve en la cabecera del artículo.');
     }
 
     public function testLaVarianteNuevaNoPuedeLlamarseComoLaQueYaExiste(): void

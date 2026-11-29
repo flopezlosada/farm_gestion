@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\Image;
 use App\Entity\Producer;
 use App\Form\ProducerType;
@@ -77,9 +78,14 @@ class ProducerController extends AbstractController
         // Las fotos del catálogo, en una consulta: la tabla las pinta por fila y
         // preguntar una vez por producto sería un N+1 con veinte referencias.
         $productIds = [];
+        $familyIds = [];
         foreach ($producer->getProducts() as $product) {
             $productIds[] = $product->getId();
+            if (null !== $product->getFamily()) {
+                $familyIds[$product->getFamily()->getId()] = $product->getFamily()->getId();
+            }
         }
+        $images = $em->getRepository(Image::class);
 
         // Sólo tiene sentido ofrecer acceso a un productor autogestionado: el
         // que va vía comisión no lleva panel propio.
@@ -93,8 +99,9 @@ class ProducerController extends AbstractController
             'by_product' => $stats->byProductForProducer($producer),
             'by_partner' => $stats->byPartnerForProducer($producer),
             'rounds' => $rounds->findAllForProducer($producer),
-            'photos' => $em->getRepository(Image::class)
-                ->findOneForObjects(ConsumerGroupProduct::OBJECT_CLASS, array_filter($productIds)),
+            'photos' => $images->findOneForObjects(ConsumerGroupProduct::OBJECT_CLASS, array_filter($productIds)),
+            // La foto común del artículo va en su cabecera, como la ve la socia.
+            'family_photos' => $images->findOneForObjects(ConsumerGroupProductFamily::OBJECT_CLASS, array_values($familyIds)),
             'access_user' => $accessUser,
             // Lo que ha hecho el productor con SU propia cuenta: accesos y
             // cambios en su catálogo. Lo que toca la comisión sobre este

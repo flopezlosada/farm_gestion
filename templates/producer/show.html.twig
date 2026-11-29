@@ -8,6 +8,7 @@
  #   - by_partner        list de ConsumerGroupStats::byPartnerForProducer()
  #   - rounds            ConsumerGroupRound[] de este productor
  #   - photos            fotos del catálogo, por product id
+ #   - family_photos     foto común de cada artículo con variantes, por family id
  #   - access_user       User|null si autogestiona y tiene cuenta
  #   - producer_activity ConsumerGroupEventLog[] de SU propia cuenta
  # ============================================================ #}
@@ -146,8 +147,16 @@
                                      # fila por variante, rotulada solo con su etiqueta. #}
                                     <tr class="cg-family-row">
                                         <td colspan="5">
-                                            <a href="{{ path('consumer_group_family_show', { id: group.family.id }) }}" class="cg-cat-row__link"><i class="fa fa-th-large"></i> <strong>{{ group.family.name }}</strong></a>
-                                            <span class="csa-muted">· {{ group.entries|length }} variantes</span>
+                                            <div class="cg-cat-row">
+                                                {% set foto = family_photos[group.family.id]|default(null) %}
+                                                {% if foto %}
+                                                    <img class="cg-cat-row__photo" src="{{ asset(foto.webPath) }}" alt="">
+                                                {% else %}
+                                                    <span class="cg-cat-row__photo cg-cat-row__photo--empty" aria-hidden="true"><i class="fa fa-camera"></i></span>
+                                                {% endif %}
+                                                <a href="{{ path('consumer_group_family_show', { id: group.family.id }) }}" class="cg-cat-row__link"><i class="fa fa-th-large"></i> <strong>{{ group.family.name }}</strong></a>
+                                                <span class="csa-muted">· {{ group.entries|length }} variantes</span>
+                                            </div>
                                         </td>
                                     </tr>
                                     {% for product in group.entries %}
