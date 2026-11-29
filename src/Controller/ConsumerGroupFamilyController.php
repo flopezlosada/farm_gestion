@@ -2,13 +2,10 @@
 
 namespace App\Controller;
 
-use App\Entity\ConsumerGroupEventLog;
 use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\Image;
-use App\Entity\Producer;
-use App\Form\ConsumerGroupFamilyType;
+use App\Form\ConsumerGroupVariantType;
 use App\Form\ImageType;
-use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
 use App\Service\ConsumerGroup\ConsumerGroupFamilies;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,7 +19,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Familias de variantes (camiseta roja / azul, tallas…) del catálogo de un productor.
  *
  * La familia solo agrupa y lleva las fotos comunes; cada variante es un producto
- * normal, que se gestiona desde su propia ficha. Acceso como el resto del catálogo:
+ * normal, que se gestiona desde su propia ficha. La familia nace al añadir la
+ * primera variante a un producto suelto ({@see ConsumerGroupProductController}). Acceso como el resto del catálogo:
  * feature-flag + ROLE_GESTION_GRUPO_CONSUMO, con la escritura exigida por access_control.
  */
 #[IsGranted('FEATURE_GRUPO_CONSUMO')]
@@ -30,45 +28,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ConsumerGroupFamilyController extends AbstractController
 {
     /**
-     * Alta de una familia con su primera variante. Las demás se añaden de una en una
-     * desde su ficha: cada variante es un producto con su etiqueta, su precio y su foto.
-     */
-    #[Route('/gestion/consumer-group/producers/{id}/families/new', name: 'consumer_group_family_new', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function new(Request $request, Producer $producer, ConsumerGroupFamilies $families, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
-    {
-        $form = $this->createForm(ConsumerGroupFamilyType::class);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $data = $form->getData();
-            $family = $families->create(
-                $producer,
-                (string) $data['name'],
-                $data['description'],
-                $data['category'],
-                $data['unit'],
-                (bool) $data['halfUnits'],
-                (string) $data['firstVariant'],
-                $form->get('photos')->getData() ?? [],
-            );
-            $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Artículo "%s" añadido al catálogo de %s.', $family->getName(), $producer));
-            $em->flush();
-            $this->addFlash('success', 'Artículo creado. Añade ahora el resto de variantes.');
-
-            return $this->redirectToRoute('consumer_group_family_show', ['id' => $family->getId()]);
-        }
-
-        return $this->render('consumer_group_family/new.html.twig', [
-            'producer' => $producer,
-            'form'     => $form->createView(),
-        ]);
-    }
-
-    /**
      * Ficha de la familia: sus variantes, las fotos comunes y el alta de otra variante.
      */
     #[Route('/gestion/consumer-group/families/{id}', name: 'consumer_group_family_show', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function show(ConsumerGroupProductFamily $family, EntityManagerInterface $em): Response
+    public function show(ConsumerGroupProductFamily $family, ConsumerGroupFamilies $families, EntityManagerInterface $em): Response
     {
         $canEdit = $this->isGranted('ROLE_GESTION_GRUPO_CONSUMO_EDIT');
 
@@ -76,6 +39,7 @@ class ConsumerGroupFamilyController extends AbstractController
             'family'     => $family,
             'photos'     => $this->photosOf($family, $em),
             'photo_form' => $canEdit ? $this->buildPhotoForm($family)->createView() : null,
+            'variant_form' => $canEdit ? $this->buildVariantForm($family, $families->defaultsFrom($family->getVariants()->last() ?: null))->createView() : null,
         ]);
     }
 
@@ -101,16 +65,22 @@ class ConsumerGroupFamilyController extends AbstractController
     }
 
     /**
-     * Añade una variante suelta a una familia existente.
+     * Añade una variante a la familia, con la unidad y la foto que se elijan.
      */
     #[Route('/gestion/consumer-group/families/{id}/variants', name: 'consumer_group_family_add_variant', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function addVariant(Request $request, ConsumerGroupProductFamily $family, ConsumerGroupFamilies $families, EntityManagerInterface $em): Response
     {
-        if (!$this->isCsrfTokenValid('consumer_group_family_variant_'.$family->getId(), (string) $request->request->get('_token'))) {
-            $this->addFlash('warning', 'Token de seguridad inválido.');
+        $form = $this->buildVariantForm($family, $families->defaultsFrom($family->getVariants()->last() ?: null));
+        $form->handleRequest($request);
+
+        if (!$form->isSubmitted() || !$form->isValid()) {
+            foreach ($form->getErrors(true) as $error) {
+                $this->addFlash('warning', $error->getMessage());
+            }
         } else {
             try {
-                $families->addVariant($family, (string) $request->request->get('label'));
+                $data = $form->getData();
+                $families->addVariant($family, (string) $data['label'], $data['unit'], $data['category'], (bool) $data['halfUnits'], $form->get('photo')->getData());
                 $em->flush();
                 $this->addFlash('success', 'Variante añadida.');
             } catch (\InvalidArgumentException $e) {
@@ -119,6 +89,18 @@ class ConsumerGroupFamilyController extends AbstractController
         }
 
         return $this->redirectToRoute('consumer_group_family_show', ['id' => $family->getId()]);
+    }
+
+    /**
+     * Formulario de la siguiente variante, rellenado con los valores de la última.
+     *
+     * @param array<string, mixed> $defaults
+     */
+    private function buildVariantForm(ConsumerGroupProductFamily $family, array $defaults): FormInterface
+    {
+        return $this->createForm(ConsumerGroupVariantType::class, $defaults, [
+            'action' => $this->generateUrl('consumer_group_family_add_variant', ['id' => $family->getId()]),
+        ]);
     }
 
     /**

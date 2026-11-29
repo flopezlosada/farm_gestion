@@ -1,0 +1,28 @@
+{# ============================================================
+ # Formulario «Añadir variante» (ConsumerGroupVariantType).
+ #   - variant_form  FormView
+ # Lo usan la ficha de un producto suelto (con currentLabel: la etiqueta del
+ # producto, que pasa a ser la primera variante) y la ficha del artículo.
+ # ============================================================ #}
+{% import '_macros/csa.html.twig' as csa %}
+{% form_theme variant_form 'form_div_layout.html.twig' %}
+{{ form_start(variant_form, { attr: { class: 'csa-stack', 'data-csa-dropdowns': '1' } }) }}
+    <div class="csa-form-grid">
+        {% if variant_form.currentLabel is defined %}
+            {{ csa.field(variant_form.currentLabel, 'Cómo se llama la que ya existe', { hint: 'Este producto pasa a ser una variante' }) }}
+            {{ csa.field(variant_form.label, 'Variante nueva') }}
+        {% else %}
+            {{ csa.field(variant_form.label, 'Variante nueva', { full: true }) }}
+        {% endif %}
+        {{ csa.field(variant_form.unit, 'Unidad de venta', { attr: { 'data-csa-no-search': '1' } }) }}
+        {{ csa.field(variant_form.category, 'Categoría') }}
+        {{ csa.field(variant_form.photo, 'Foto de la variante nueva', { full: true, widget_class: 'csa-input' }) }}
+    </div>
+    <label class="csa-check" style="display:flex; align-items:flex-start; gap: var(--csa-sp-2);">
+        {{ form_widget(variant_form.halfUnits) }}
+        <span>Se puede pedir en medias unidades</span>
+    </label>
+    <div>
+        <button type="submit" class="csa-btn csa-btn--primary csa-btn--sm"><i class="fa fa-plus"></i> Añadir variante</button>
+    </div>
+{{ form_end(variant_form) }}

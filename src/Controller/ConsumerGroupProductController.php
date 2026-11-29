@@ -8,6 +8,7 @@ use App\Entity\ConsumerGroupRound;
 use App\Entity\Image;
 use App\Entity\Producer;
 use App\Form\ConsumerGroupProductType;
+use App\Form\ConsumerGroupVariantType;
 use App\Form\ImageType;
 use App\Repository\ConsumerGroupOrderLineRepository;
 use App\Repository\ConsumerGroupRoundItemRepository;
@@ -15,6 +16,7 @@ use App\Entity\ConsumerGroupCategory;
 use App\Entity\ConsumerGroupUnit;
 use App\Service\ConsumerGroup\ConsumerGroupBulkProducts;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
+use App\Service\ConsumerGroup\ConsumerGroupFamilies;
 use App\Service\ConsumerGroup\ConsumerGroupProductPhotos;
 use App\Service\ConsumerGroup\ConsumerGroupStats;
 use App\Service\ConsumerGroup\ItemsChangeNotifier;
@@ -144,9 +146,12 @@ class ConsumerGroupProductController extends AbstractController
      * histórico ya enseña cómo ha variado ronda a ronda.
      */
     #[Route('/gestion/consumer-group/products/{id}', name: 'consumer_group_product_show', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function show(ConsumerGroupProduct $product, ConsumerGroupRoundItemRepository $historyRepo, ConsumerGroupStats $stats, EntityManagerInterface $em): Response
+    public function show(ConsumerGroupProduct $product, ConsumerGroupRoundItemRepository $historyRepo, ConsumerGroupStats $stats, ConsumerGroupFamilies $families, EntityManagerInterface $em): Response
     {
         $canEdit = $this->isGranted('ROLE_GESTION_GRUPO_CONSUMO_EDIT');
+        // Solo un producto suelto gana variantes aquí; las de una variante se añaden
+        // desde su artículo.
+        $canAddVariant = $canEdit && null === $product->getFamily();
 
         return $this->render('consumer_group_product/show.html.twig', [
             'product' => $product,
@@ -156,6 +161,55 @@ class ConsumerGroupProductController extends AbstractController
             // La galería la borra/sube quien puede editar; para el resto no
             // se construye el form (mismo criterio que 'can_edit' del twig).
             'photo_form' => $canEdit ? $this->buildPhotoForm($product)->createView() : null,
+            'variant_form' => $canAddVariant ? $this->buildFirstVariantForm($product, $families)->createView() : null,
+        ]);
+    }
+
+    /**
+     * Añade la primera variante a un producto suelto: el producto se convierte en un
+     * artículo con variantes y él mismo pasa a ser la primera.
+     */
+    #[Route('/gestion/consumer-group/products/{id}/variants', name: 'consumer_group_product_add_variant', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function addVariant(Request $request, ConsumerGroupProduct $product, ConsumerGroupFamilies $families, EntityManagerInterface $em): Response
+    {
+        if (null !== $product->getFamily()) {
+            $this->addFlash('warning', 'Este producto ya es una variante: añade la nueva desde su artículo.');
+
+            return $this->redirectToRoute('consumer_group_family_show', ['id' => $product->getFamily()->getId()]);
+        }
+
+        $form = $this->buildFirstVariantForm($product, $families);
+        $form->handleRequest($request);
+        if (!$form->isSubmitted() || !$form->isValid()) {
+            foreach ($form->getErrors(true) as $error) {
+                $this->addFlash('warning', $error->getMessage());
+            }
+
+            return $this->redirectToRoute('consumer_group_product_show', ['id' => $product->getId()]);
+        }
+
+        $data = $form->getData();
+        try {
+            $variant = $families->addFirstVariant($product, (string) $data['currentLabel'], (string) $data['label'], $data['unit'], $data['category'], (bool) $data['halfUnits'], $form->get('photo')->getData());
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('warning', $e->getMessage());
+
+            return $this->redirectToRoute('consumer_group_product_show', ['id' => $product->getId()]);
+        }
+        $this->addFlash('success', sprintf('«%s» ya es un artículo con variantes.', $variant->getFamily()->getName()));
+
+        return $this->redirectToRoute('consumer_group_family_show', ['id' => $variant->getFamily()->getId()]);
+    }
+
+    /**
+     * Formulario de la primera variante de un producto suelto, rellenado con su unidad,
+     * su categoría y sus medias unidades.
+     */
+    private function buildFirstVariantForm(ConsumerGroupProduct $product, ConsumerGroupFamilies $families): FormInterface
+    {
+        return $this->createForm(ConsumerGroupVariantType::class, $families->defaultsFrom($product), [
+            'action'            => $this->generateUrl('consumer_group_product_add_variant', ['id' => $product->getId()]),
+            'ask_current_label' => true,
         ]);
     }
 
