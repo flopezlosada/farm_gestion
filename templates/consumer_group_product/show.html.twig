@@ -42,6 +42,10 @@
             <div class="prt-hero__actions">
                 <a href="{{ path('consumer_group_producer_show', { id: product.producer.id }) }}" class="prt-btn"><i class="fa fa-arrow-left"></i> Volver</a>
                 {% if can_edit %}
+                    <form method="post" action="{{ path('consumer_group_product_duplicate', { id: product.id }) }}" style="display:inline;">
+                        <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_product_duplicate_' ~ product.id) }}">
+                        <button type="submit" class="prt-btn"><i class="fa fa-clone"></i> Duplicar</button>
+                    </form>
                     <a href="{{ path('consumer_group_product_edit', { id: product.id }) }}" class="prt-btn prt-btn--primary"><i class="fa fa-pencil"></i> Editar</a>
                 {% endif %}
             </div>

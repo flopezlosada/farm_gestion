@@ -18,6 +18,9 @@ class Image
 {
     use RemovesUploadedFile;
 
+    /** Grupo de validación que exige un título escrito por el usuario. */
+    public const GROUP_TITLED = 'titled';
+
     /**
      * @var integer $id
      *
@@ -50,9 +53,13 @@ class Image
     /**
      * @var string $title
      * @ORM\Column(name="title", type="text")
+     *
+     * Obligatorio solo en el grupo {@see self::GROUP_TITLED}: los formularios que
+     * lo piden al usuario lo validan; los que rellenan el título por su cuenta
+     * (fotos de un producto, que heredan su nombre) no lo exigen.
      */
-    #[Assert\NotBlank]
-    #[Assert\Length(min: 5)]
+    #[Assert\NotBlank(groups: [self::GROUP_TITLED])]
+    #[Assert\Length(min: 5, groups: [self::GROUP_TITLED])]
     private $title;
 
     /**

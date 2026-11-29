@@ -8,6 +8,7 @@ use App\Entity\Image;
 use App\Form\ConsumerGroupProductType;
 use App\Form\ImageType;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
+use App\Service\ConsumerGroup\ConsumerGroupProductPhotos;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormInterface;
@@ -45,22 +46,32 @@ class PanelProducerProductController extends AbstractController
     }
 
     #[Route('/new', name: 'panel_producer_product_new', methods: ['GET', 'POST'])]
-    public function new(Request $request, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    public function new(Request $request, ConsumerGroupEventRecorder $recorder, ConsumerGroupProductPhotos $photos): Response
     {
         $producer = $this->getUser()->getProducer();
 
         $product = new ConsumerGroupProduct();
         $product->setProducer($producer);
         $product->setSortOrder($producer->getProducts()->count());
+        $photos->prefill($product, $request->query->getInt('category') ?: null, $request->query->getInt('unit') ?: null);
 
-        $form = $this->createForm(ConsumerGroupProductType::class, $product);
+        $form = $this->createForm(ConsumerGroupProductType::class, $product, ['with_photos' => true, 'save_and_add' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $em->persist($product);
-            $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" añadido por el productor.', $product->getName()));
-            $em->flush();
+            $photos->persistWithPhotos(
+                $product,
+                $form->get('photos')->getData() ?? [],
+                fn () => $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" añadido por el productor.', $product->getName())),
+            );
             $this->addFlash('success', 'Producto añadido a tu catálogo.');
+
+            if ($form->get('saveAndAdd')->isClicked()) {
+                return $this->redirectToRoute('panel_producer_product_new', [
+                    'category' => $product->getCategory()?->getId(),
+                    'unit'     => $product->getUnit()?->getId(),
+                ]);
+            }
 
             return $this->redirectToRoute('panel_producer_product_index');
         }
@@ -71,14 +82,15 @@ class PanelProducerProductController extends AbstractController
     }
 
     #[Route('/{id}/edit', name: 'panel_producer_product_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function edit(Request $request, ConsumerGroupProduct $product, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    public function edit(Request $request, ConsumerGroupProduct $product, ConsumerGroupEventRecorder $recorder, ConsumerGroupProductPhotos $photos, EntityManagerInterface $em): Response
     {
         $this->assertOwnProduct($product);
 
-        $form = $this->createForm(ConsumerGroupProductType::class, $product);
+        $form = $this->createForm(ConsumerGroupProductType::class, $product, ['with_photos' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $photos->attach($product, $form->get('photos')->getData() ?? []);
             $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_UPDATED, null, $this->getUser(), sprintf('Producto "%s" actualizado por el productor.', $product->getName()));
             $em->flush();
             $this->addFlash('success', 'Producto actualizado.');
@@ -92,6 +104,28 @@ class PanelProducerProductController extends AbstractController
             'photos'      => $this->photosOf($product, $em),
             'photo_form'  => $this->buildPhotoForm($product)->createView(),
         ]);
+    }
+
+    /**
+     * Duplica un producto propio (con sus fotos) y abre su edición con el nombre
+     * seleccionado.
+     */
+    #[Route('/{id}/duplicate', name: 'panel_producer_product_duplicate', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function duplicate(Request $request, ConsumerGroupProduct $product, ConsumerGroupProductPhotos $photos, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    {
+        $this->assertOwnProduct($product);
+
+        if (!$this->isCsrfTokenValid('panel_producer_product_duplicate_'.$product->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('warning', 'Token de seguridad inválido.');
+
+            return $this->redirectToRoute('panel_producer_product_edit', ['id' => $product->getId()]);
+        }
+
+        $copy = $photos->duplicate($product);
+        $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" duplicado a partir de "%s" por el productor.', $copy->getName(), $product->getName()));
+        $em->flush();
+
+        return $this->redirectToRoute('panel_producer_product_edit', ['id' => $copy->getId(), 'select' => 'name']);
     }
 
     #[Route('/{id}/photo', name: 'panel_producer_product_photo', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -211,6 +245,7 @@ class PanelProducerProductController extends AbstractController
         return $this->createForm(ImageType::class, $image ?? new Image(), [
             'action' => $this->generateUrl('panel_producer_product_photo', ['id' => $product->getId()]),
             'method' => 'POST',
+            'title_required' => false,
         ]);
     }
 }

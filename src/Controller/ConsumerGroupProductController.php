@@ -12,6 +12,7 @@ use App\Form\ImageType;
 use App\Repository\ConsumerGroupOrderLineRepository;
 use App\Repository\ConsumerGroupRoundItemRepository;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
+use App\Service\ConsumerGroup\ConsumerGroupProductPhotos;
 use App\Service\ConsumerGroup\ConsumerGroupStats;
 use App\Service\ConsumerGroup\ItemsChangeNotifier;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,20 +38,31 @@ class ConsumerGroupProductController extends AbstractController
      * Añadir un producto al catálogo del productor.
      */
     #[Route('/gestion/consumer-group/producers/{id}/products/new', name: 'consumer_group_product_new', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function new(Request $request, Producer $producer, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    public function new(Request $request, Producer $producer, ConsumerGroupEventRecorder $recorder, ConsumerGroupProductPhotos $photos): Response
     {
         $product = new ConsumerGroupProduct();
         $product->setProducer($producer);
         $product->setSortOrder($producer->getProducts()->count());
+        $photos->prefill($product, $request->query->getInt('category') ?: null, $request->query->getInt('unit') ?: null);
 
-        $form = $this->createForm(ConsumerGroupProductType::class, $product);
+        $form = $this->createForm(ConsumerGroupProductType::class, $product, ['with_photos' => true, 'save_and_add' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $em->persist($product);
-            $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" añadido al catálogo de %s.', $product->getName(), $producer));
-            $em->flush();
+            $photos->persistWithPhotos(
+                $product,
+                $form->get('photos')->getData() ?? [],
+                fn () => $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" añadido al catálogo de %s.', $product->getName(), $producer)),
+            );
             $this->addFlash('success', 'Producto añadido al catálogo.');
+
+            if ($form->get('saveAndAdd')->isClicked()) {
+                return $this->redirectToRoute('consumer_group_product_new', [
+                    'id'       => $producer->getId(),
+                    'category' => $product->getCategory()?->getId(),
+                    'unit'     => $product->getUnit()?->getId(),
+                ]);
+            }
 
             return $this->redirectToRoute('consumer_group_producer_show', ['id' => $producer->getId()]);
         }
@@ -87,12 +99,13 @@ class ConsumerGroupProductController extends AbstractController
      * Editar un producto del catálogo.
      */
     #[Route('/gestion/consumer-group/products/{id}/edit', name: 'consumer_group_product_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function edit(Request $request, ConsumerGroupProduct $product, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    public function edit(Request $request, ConsumerGroupProduct $product, ConsumerGroupEventRecorder $recorder, ConsumerGroupProductPhotos $photos, EntityManagerInterface $em): Response
     {
-        $form = $this->createForm(ConsumerGroupProductType::class, $product);
+        $form = $this->createForm(ConsumerGroupProductType::class, $product, ['with_photos' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $photos->attach($product, $form->get('photos')->getData() ?? []);
             $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_UPDATED, null, $this->getUser(), sprintf('Producto "%s" actualizado.', $product->getName()));
             $em->flush();
             $this->addFlash('success', 'Producto actualizado.');
@@ -104,6 +117,26 @@ class ConsumerGroupProductController extends AbstractController
             'product'      => $product,
             'form'         => $form->createView(),
         ]);
+    }
+
+    /**
+     * Duplica un producto (con sus fotos, cada una en su propio fichero) y abre
+     * su edición con el nombre seleccionado, para escribir el del nuevo.
+     */
+    #[Route('/gestion/consumer-group/products/{id}/duplicate', name: 'consumer_group_product_duplicate', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function duplicate(Request $request, ConsumerGroupProduct $product, ConsumerGroupProductPhotos $photos, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
+    {
+        if (!$this->isCsrfTokenValid('consumer_group_product_duplicate_'.$product->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('warning', 'Token de seguridad inválido.');
+
+            return $this->redirectToRoute('consumer_group_product_show', ['id' => $product->getId()]);
+        }
+
+        $copy = $photos->duplicate($product);
+        $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Producto "%s" duplicado a partir de "%s".', $copy->getName(), $product->getName()));
+        $em->flush();
+
+        return $this->redirectToRoute('consumer_group_product_edit', ['id' => $copy->getId(), 'select' => 'name']);
     }
 
     /**
@@ -284,6 +317,7 @@ class ConsumerGroupProductController extends AbstractController
         return $this->createForm(ImageType::class, $image ?? new Image(), [
             'action' => $this->generateUrl('consumer_group_product_photo', ['id' => $product->getId()]),
             'method' => 'POST',
+            'title_required' => false,
         ]);
     }
 

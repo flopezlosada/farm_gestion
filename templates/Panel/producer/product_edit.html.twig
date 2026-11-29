@@ -16,6 +16,11 @@
         cancel_url: path('panel_producer_product_index')
     } %}
 
+    <form method="post" action="{{ path('panel_producer_product_duplicate', { id: product.id }) }}" class="csa-form-narrow" style="margin-top: var(--csa-sp-3);">
+        <input type="hidden" name="_token" value="{{ csrf_token('panel_producer_product_duplicate_' ~ product.id) }}">
+        <button type="submit" class="csa-btn csa-btn--secondary csa-btn--sm"><i class="fa fa-clone"></i> Duplicar este producto</button>
+    </form>
+
     <div class="csa-card csa-form-narrow cg-photo">
         <h2 class="cg-photo__title">Fotos</h2>
         <p class="csa-muted cg-photo__help">Las ve la socia al apuntarse.</p>

@@ -71,3 +71,9 @@ require('./vol-calendar-socix.js');
 
 // Need jQuery? Install it with "yarn add jquery", then uncomment to require it.
 // const $ = require('jquery');
+
+// Reducción de fotos en el navegador antes de subirlas, y el selector con vista
+// previa que la usa (opt-in por [data-csa-photo-picker]). Sin JS se suben los
+// originales. Ver assets/js/csa-photo-reduce.js y csa-photo-picker.js.
+require('./csa-photo-reduce.js');
+require('./csa-photo-picker.js');
