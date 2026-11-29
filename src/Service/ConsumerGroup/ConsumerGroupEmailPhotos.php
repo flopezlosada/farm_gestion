@@ -43,10 +43,11 @@ class ConsumerGroupEmailPhotos implements ResetInterface
     private array $thumbs = [];
 
     /** @var array<int, array{body: string, mime: string}|null> portada por id de pedido; null = no tiene */
-    private array $covers = [];
+    private array $coverCache = [];
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ConsumerGroupRoundCover $covers,
         private readonly DataManager $dataManager,
         private readonly FilterManager $filterManager,
         private readonly LoggerInterface $logger,
@@ -91,8 +92,7 @@ class ConsumerGroupEmailPhotos implements ResetInterface
     /**
      * Adjunta al correo, incrustada, la foto de portada del pedido.
      *
-     * La portada es la primera foto de los productos del pedido, en el orden en
-     * que se listan. Se calcula UNA vez por proceso y pedido: el aviso de
+     * La portada es la que dice {@see ConsumerGroupRoundCover::cover()}. Se calcula UNA vez por proceso y pedido: el aviso de
      * apertura sale a toda la asociación con la misma imagen.
      *
      * @param Email              $email correo al que se adjunta
@@ -106,12 +106,12 @@ class ConsumerGroupEmailPhotos implements ResetInterface
         if ($roundId === null) {
             return null;
         }
-        if (!array_key_exists($roundId, $this->covers)) {
-            $photo = $this->coverPhoto($round);
-            $this->covers[$roundId] = $photo === null ? null : $this->thumbnail($photo, self::COVER_FILTER);
+        if (!array_key_exists($roundId, $this->coverCache)) {
+            $photo = $this->covers->cover($round);
+            $this->coverCache[$roundId] = $photo === null ? null : $this->thumbnail($photo, self::COVER_FILTER);
         }
 
-        $cover = $this->covers[$roundId];
+        $cover = $this->coverCache[$roundId];
         if ($cover === null) {
             return null;
         }
@@ -127,35 +127,7 @@ class ConsumerGroupEmailPhotos implements ResetInterface
     public function reset(): void
     {
         $this->thumbs = [];
-        $this->covers = [];
-    }
-
-    /**
-     * La foto que hace de portada: la primera que tenga algún producto del
-     * pedido. UNA consulta para todos los productos.
-     */
-    private function coverPhoto(ConsumerGroupRound $round): ?Image
-    {
-        $productIds = [];
-        foreach ($round->getItems() as $item) {
-            $id = $item->getProduct()?->getId();
-            if ($id !== null) {
-                $productIds[] = $id;
-            }
-        }
-        if ($productIds === []) {
-            return null;
-        }
-
-        $photos = $this->entityManager->getRepository(Image::class)
-            ->findOneForObjects(ConsumerGroupProduct::OBJECT_CLASS, $productIds);
-        foreach ($productIds as $id) {
-            if (isset($photos[$id])) {
-                return $photos[$id];
-            }
-        }
-
-        return null;
+        $this->coverCache = [];
     }
 
     /**

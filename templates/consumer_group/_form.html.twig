@@ -40,6 +40,10 @@
             {% endblock %}
         {% endembed %}
 
+        {% if form.coverImage is defined %}
+            {% include 'consumer_group/_cover_picker.html.twig' with { form: form, cover_images: cover_images|default({}) } only %}
+        {% endif %}
+
         <div class="csa-row-between" style="padding-top: var(--csa-sp-5); border-top: 1px solid var(--csa-rule);">
             <div></div>
             <div class="csa-row">

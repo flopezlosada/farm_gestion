@@ -23,6 +23,7 @@ use App\Service\ConsumerGroup\ConsumerGroupAnnouncer;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
 use App\Service\ConsumerGroup\FamilyGrouper;
 use App\Service\ConsumerGroup\ConsumerGroupNotifier;
+use App\Service\ConsumerGroup\ConsumerGroupRoundCover;
 use App\Service\ConsumerGroup\InvalidRoundTransition;
 use App\Service\ConsumerGroup\ConsumerGroupStats;
 use App\Service\ConsumerGroup\ItemsChangeNotifier;
@@ -39,6 +40,7 @@ use App\Service\Notification\NotificationPreferences;
 use App\Service\Notification\NotificationTopic;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -202,7 +204,7 @@ class ConsumerGroupController extends AbstractController
      * haciendo falta —de hecho es justo entonces cuando se habla con él—.
      */
     #[Route('/{id}/edit', name: 'consumer_group_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function edit(Request $request, ConsumerGroupRound $round, ConsumerGroupEventRecorder $recorder, MinimumAutoConfirmer $autoConfirmer, EntityManagerInterface $em): Response
+    public function edit(Request $request, ConsumerGroupRound $round, ConsumerGroupEventRecorder $recorder, MinimumAutoConfirmer $autoConfirmer, ConsumerGroupRoundCover $covers, EntityManagerInterface $em): Response
     {
         if (!$round->canManageOrders()) {
             $this->addFlash('warning', 'Este pedido ya no se puede editar.');
@@ -210,10 +212,16 @@ class ConsumerGroupController extends AbstractController
             return $this->redirectToRoute('consumer_group_show', ['id' => $round->getId()]);
         }
 
-        $form = $this->createForm(ConsumerGroupRoundType::class, $round);
+        $candidates = $covers->candidates($round);
+        $form = $this->createForm(ConsumerGroupRoundType::class, $round, ['cover_choices' => $candidates]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            // Una foto subida gana a la que se haya marcado: es la última voluntad.
+            $upload = $form->get('coverFile')->getData();
+            if ($upload instanceof UploadedFile) {
+                $covers->attachUpload($round, $upload);
+            }
             $recorder->record(ConsumerGroupEventLog::KIND_ROUND_UPDATED, $round, $this->getUser(), 'Datos del pedido actualizados.');
             $em->flush();
 
@@ -228,9 +236,16 @@ class ConsumerGroupController extends AbstractController
             return $this->redirectToRoute('consumer_group_show', ['id' => $round->getId()]);
         }
 
+        // Por id, para pintar cada opción de portada con su foto.
+        $coverImages = [];
+        foreach ($candidates as $image) {
+            $coverImages[$image->getId()] = $image;
+        }
+
         return $this->render('consumer_group/edit.html.twig', [
-            'round' => $round,
-            'form'  => $form->createView(),
+            'round'        => $round,
+            'form'         => $form->createView(),
+            'cover_images' => $coverImages,
         ]);
     }
 
@@ -835,7 +850,7 @@ class ConsumerGroupController extends AbstractController
      * Borrar un pedido. Sólo si no tiene pedidos (cancelar en su lugar si los tiene).
      */
     #[Route('/{id}/delete', name: 'consumer_group_delete', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function delete(Request $request, ConsumerGroupRound $round, EntityManagerInterface $em): Response
+    public function delete(Request $request, ConsumerGroupRound $round, ConsumerGroupRoundCover $covers, EntityManagerInterface $em): Response
     {
         if (!$this->isCsrfTokenValid('consumer_group_delete_'.$round->getId(), (string) $request->request->get('_token'))) {
             $this->addFlash('warning', 'Token de seguridad inválido.');
@@ -849,6 +864,7 @@ class ConsumerGroupController extends AbstractController
             return $this->redirectToRoute('consumer_group_show', ['id' => $round->getId()]);
         }
 
+        $covers->discardOwnPhotos($round);
         $em->remove($round);
         $em->flush();
         $this->addFlash('success', 'Pedido borrada.');

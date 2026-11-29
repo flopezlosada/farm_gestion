@@ -3,12 +3,14 @@
 namespace App\Form;
 
 use App\Entity\ConsumerGroupRound;
+use App\Entity\Image;
 use App\Entity\Producer;
 use App\Repository\ProducerRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
+use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -28,6 +30,11 @@ use Symfony\Component\Validator\Constraints as Assert;
  *
  * Opción `lock_producers` (true en el panel del productor): los productores no se
  * eligen, el pedido es de quien lo abre.
+ *
+ * Opción `cover_choices` (lista de {@see Image}, null por defecto): con ella el
+ * formulario ofrece elegir la portada del aviso entre esas fotos y subir una
+ * propia. Sin ella (pedido nuevo, que aún no tiene fotos propias, o el panel
+ * del productor) no hay portada que elegir y los campos no existen.
  */
 class ConsumerGroupRoundType extends AbstractType
 {
@@ -134,9 +141,44 @@ class ConsumerGroupRoundType extends AbstractType
                 'attr'     => ['rows' => 3],
             ]);
 
+        if (null !== $options['cover_choices']) {
+            $this->addCoverFields($builder, $options['cover_choices']);
+        }
+
         // Antes que la validación (prioridad 10 frente a 0), para que valide
         // lo que de verdad se va a guardar.
         $builder->addEventListener(FormEvents::POST_SUBMIT, fn (FormEvent $event) => $this->applyMinimum($event->getForm()), 10);
+    }
+
+    /**
+     * Los campos de la portada del aviso: elegir una foto de las ofrecidas, o
+     * subir una propia.
+     *
+     * Elegir se valida contra la lista ofrecida: un id de imagen cualquiera
+     * (de otro pedido, o de otra parte de la web) no se acepta.
+     *
+     * @param FormBuilderInterface $builder formulario
+     * @param list<Image>          $choices fotos entre las que se puede elegir
+     */
+    private function addCoverFields(FormBuilderInterface $builder, array $choices): void
+    {
+        $builder
+            ->add('coverImage', ChoiceType::class, [
+                'label'        => 'Portada del aviso',
+                'required'     => false,
+                'expanded'     => true,
+                'placeholder'  => 'Automática: la primera foto de los productos',
+                'choices'      => $choices,
+                'choice_value' => static fn (?Image $image): ?string => $image?->getId() === null ? null : (string) $image->getId(),
+                'choice_label' => static fn (Image $image): string => (string) $image->getTitle(),
+            ])
+            ->add('coverFile', FileType::class, [
+                'label'       => 'O sube una foto propia',
+                'mapped'      => false,
+                'required'    => false,
+                'help'        => 'Se usará como portada de este pedido. Mejor apaisada y de buena calidad.',
+                'constraints' => [new Assert\Image(maxSize: '6M', maxSizeMessage: 'La foto pesa demasiado (máximo 6 MB).')],
+            ]);
     }
 
     /**
@@ -233,7 +275,9 @@ class ConsumerGroupRoundType extends AbstractType
         $resolver->setDefaults([
             'data_class'     => ConsumerGroupRound::class,
             'lock_producers' => false,
+            'cover_choices'  => null,
         ]);
         $resolver->setAllowedTypes('lock_producers', 'bool');
+        $resolver->setAllowedTypes('cover_choices', ['null', 'array']);
     }
 }

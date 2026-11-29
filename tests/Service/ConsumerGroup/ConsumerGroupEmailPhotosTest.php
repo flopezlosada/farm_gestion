@@ -8,6 +8,7 @@ use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\Image;
 use App\Repository\ImageRepository;
 use App\Service\ConsumerGroup\ConsumerGroupEmailPhotos;
+use App\Service\ConsumerGroup\ConsumerGroupRoundCover;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Data\DataManager;
 use Liip\ImagineBundle\Imagine\Filter\FilterManager;
@@ -210,6 +211,27 @@ class ConsumerGroupEmailPhotosTest extends TestCase
     }
 
     /**
+     * Si la comisión eligió portada, esa es la que se incrusta, y no la primera
+     * foto de los productos.
+     */
+    public function testLaPortadaElegidaSeIncrustaEnLugarDeLaPrimeraFoto(): void
+    {
+        $chosen = $this->photo('elegida.png');
+        $repository = $this->createMock(ImageRepository::class);
+        $repository->expects(self::never())->method('findOneForObjects');
+        $round = $this->round(5, [$this->product(7)])->setCoverImage($chosen);
+        $data = $this->createMock(DataManager::class);
+        $data->expects(self::once())->method('find')->with(ConsumerGroupEmailPhotos::COVER_FILTER, $chosen->getWebPath())
+            ->willReturn(new Binary('png-original', 'image/png', 'png'));
+
+        $email = new Email();
+        $src = $this->service($repository, $this->filters(ConsumerGroupEmailPhotos::COVER_FILTER), null, $data)->embedCover($email, $round);
+
+        self::assertSame('cid:portada-5.jpg', $src);
+        self::assertCount(1, $email->getAttachments());
+    }
+
+    /**
      * Pedido con los productos dados, como líneas.
      *
      * @param int|null                $id       id del pedido (null = sin guardar)
@@ -231,16 +253,19 @@ class ConsumerGroupEmailPhotosTest extends TestCase
      * @param FilterManager|null $filters    reductor (por defecto, devuelve {@see self::THUMB})
      * @param LoggerInterface|null $logger   log
      */
-    private function service(ImageRepository $repository, ?FilterManager $filters = null, ?LoggerInterface $logger = null): ConsumerGroupEmailPhotos
+    private function service(ImageRepository $repository, ?FilterManager $filters = null, ?LoggerInterface $logger = null, ?DataManager $data = null): ConsumerGroupEmailPhotos
     {
-        $data = $this->createMock(DataManager::class);
-        $data->method('find')->willReturn(new Binary('png-original', 'image/png', 'png'));
+        if (null === $data) {
+            $data = $this->createMock(DataManager::class);
+            $data->method('find')->willReturn(new Binary('png-original', 'image/png', 'png'));
+        }
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->method('getRepository')->with(Image::class)->willReturn($repository);
 
         return new ConsumerGroupEmailPhotos(
             $entityManager,
+            new ConsumerGroupRoundCover($entityManager),
             $data,
             $filters ?? $this->filters(),
             $logger ?? $this->createMock(LoggerInterface::class),
