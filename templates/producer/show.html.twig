@@ -143,34 +143,22 @@
                             <tr><th>Producto</th><th class="tight">Categoría</th><th class="tight">Unidad</th><th class="tight">Estado</th><th class="actions"></th></tr>
                         </thead>
                         <tbody>
-                            {% for product in producer.products %}
-                                <tr>
-                                    <td>
-                                        {# Miniatura en el listado para ver de un vistazo a qué
-                                         # producto le falta foto: es lo que verá la socia. #}
-                                        <div class="cg-cat-row">
-                                            {% set foto = photos[product.id]|default(null) %}
-                                            {% if foto %}
-                                                <img class="cg-cat-row__photo" src="{{ asset(foto.webPath) }}" alt="">
-                                            {% else %}
-                                                <span class="cg-cat-row__photo cg-cat-row__photo--empty" aria-hidden="true"><i class="fa fa-camera"></i></span>
-                                            {% endif %}
-                                            <a href="{{ path('consumer_group_product_show', { id: product.id }) }}" class="cg-cat-row__link">{{ product.name }}</a>{% if product.family %} <a href="{{ path('consumer_group_family_show', { id: product.family.id }) }}" class="csa-muted" title="Ver el artículo y todas sus variantes"><i class="fa fa-th-large"></i></a>{% endif %}{% if product.description %} <span class="csa-muted">— {{ product.description|striptags|u.truncate(80, '…', false) }}</span>{% endif %}
-                                        </div>
-                                    </td>
-                                    <td class="tight">{{ product.category ? product.category.name : '—' }}</td>
-                                    <td class="tight">{{ product.unit }}</td>
-                                    <td class="tight">{{ product.active ? 'Activo' : 'Inactivo' }}</td>
-                                    <td class="actions">
-                                        {% if can_edit %}
-                                            <a href="{{ path('consumer_group_product_edit', { id: product.id }) }}" title="Editar"><i class="fa fa-pencil"></i></a>
-                                            <form method="post" action="{{ path('consumer_group_product_delete', { id: product.id }) }}" style="display:inline;" onsubmit="return confirm('¿Borrar “{{ product.name }}” del catálogo?')">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_product_delete_' ~ product.id) }}">
-                                                <button type="submit" class="prl-btn prl-btn--sm" title="Borrar"><i class="fa fa-trash"></i></button>
-                                            </form>
-                                        {% endif %}
-                                    </td>
-                                </tr>
+                            {% for group in catalog_groups %}
+                                {% if group.family %}
+                                    {# Un artículo con variantes: cabecera con su nombre y debajo una
+                                     # fila por variante, rotulada solo con su etiqueta. #}
+                                    <tr class="cg-family-row">
+                                        <td colspan="5">
+                                            <a href="{{ path('consumer_group_family_show', { id: group.family.id }) }}" class="cg-cat-row__link"><i class="fa fa-th-large"></i> <strong>{{ group.family.name }}</strong></a>
+                                            <span class="csa-muted">· {{ group.entries|length }} variantes</span>
+                                        </td>
+                                    </tr>
+                                    {% for product in group.entries %}
+                                        {% include 'producer/_catalog_row.html.twig' with { product: product, photos: photos, can_edit: can_edit, variant: true } only %}
+                                    {% endfor %}
+                                {% else %}
+                                    {% include 'producer/_catalog_row.html.twig' with { product: group.entries[0], photos: photos, can_edit: can_edit, variant: false } only %}
+                                {% endif %}
                             {% endfor %}
                         </tbody>
                     </table>
@@ -368,6 +356,8 @@
     {% include '_components/csa_chart_styles.html.twig' %}
     {% include 'partner/_listing_styles.html.twig' %}
     <style>
+        .cg-family-row td { background: var(--prl-sage-l, #eaf0e2); }
+        .cg-cat-row--variant { padding-left: var(--csa-sp-4); }
         .cg-cat-row { display: flex; align-items: center; gap: var(--csa-sp-3); }
         /* Fila densa de tabla: el subrayado-al-hover (línea verde) de los links
          * del shell sobra aquí, solo cambia de color. */

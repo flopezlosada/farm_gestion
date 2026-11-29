@@ -3,7 +3,8 @@
  #   - item      ConsumerGroupRoundItem
  #   - round     ConsumerGroupRound
  #   - quantities  array item_id => cantidad ya pedida
- #   - foto      Image|null  foto del producto (null en variantes: va la de la familia)
+ #   - foto      Image|null  foto del producto; en una variante es SU foto (el color o el
+ #               motivo que se está eligiendo), y la de la familia va en la cabecera
  #   - variant   bool  true dentro de una tarjeta de familia: se muestra solo la etiqueta
  # ============================================================ #}
 <div class="cg-order-line">
@@ -14,7 +15,7 @@
         {% include '_components/cg_photo_trigger.html.twig' with { photo: foto, caption: item.name, class: 'cg-order-line__photo' } only %}
     {% endif %}
     <label class="cg-order-line__label" for="cg-qty-{{ item.id }}">
-        {{ item.name }}
+        {{ variant and item.product and item.product.variantLabel ? item.product.variantLabel : item.name }}
         <span class="csa-muted">· {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}</span>
         {% if not variant and round.mixed and item.product %}<span class="cg-order-line__desc">{{ item.product.producer }}</span>{% endif %}
         {% if not variant and item.product and item.product.description %}
