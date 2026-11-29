@@ -17,8 +17,7 @@
     <div class="cg-gallery" data-cg-lightbox-gallery>
         {% for photo in photos %}
             <figure class="cg-gallery__card">
-                <img src="{{ asset(photo.webPath) }}" alt="{{ photo.title }}"
-                     data-cg-lightbox-trigger data-full="{{ asset(photo.webPath) }}" data-caption="{{ photo.title }}">
+                {% include '_components/cg_photo_trigger.html.twig' with { photo: photo, caption: photo.title, thumb: 'cg_photo_card' } only %}
                 {% if photo_form is not null %}
                     <form method="post" action="{{ path(delete_route, { id: product.id, imageId: photo.id }) }}"
                           onsubmit="return confirm('¿Borrar esta foto?');">

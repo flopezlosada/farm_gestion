@@ -78,7 +78,7 @@
                             </p>
                         {% endif %}
 
-                        <div class="cg-order-form">
+                        <div class="cg-order-form" data-cg-lightbox-gallery>
                             {% for item in round.items %}
                                 {% set foto = item.product ? photos[item.product.id]|default(null) : null %}
                                 <div class="cg-order-line">
@@ -86,7 +86,7 @@
                                      # texto se lee como un albarán; con la imagen del bote se
                                      # reconoce lo que se está pidiendo. #}
                                     {% if foto %}
-                                        <img class="cg-order-line__photo" src="{{ asset(foto.webPath) }}" alt="">
+                                        {% include '_components/cg_photo_trigger.html.twig' with { photo: foto, caption: item.name, class: 'cg-order-line__photo' } only %}
                                     {% endif %}
                                     <label class="cg-order-line__label" for="cg-qty-{{ item.id }}">
                                         {{ item.name }}
@@ -236,10 +236,12 @@
             border-top: 1px solid var(--csa-rule); font-size: 1.05rem; }
     </style>
     {% include 'Panel/consumer_group/_money_styles.html.twig' %}
+    {% include '_components/cg_lightbox_styles.html.twig' %}
 {% endblock %}
 
 {% block more_js %}
     {{ parent() }}
+    {% include '_components/cg_lightbox.html.twig' %}
     <script>
         (function () {
             var form = document.querySelector('[data-cg-order]');
