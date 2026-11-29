@@ -17,7 +17,7 @@ Para apuntarte, dínoslo en el reparto o contesta a este correo.
 {% endif %}
 {% if items|length %}
 Qué hay:
-{% for item in items %}- {{ item.name }} · {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}
+{% for item in items %}- {{ item.name }}{% if item.variants > 1 %} ({{ item.variants }} variantes){% endif %} · {{ item.from ? 'desde ' }}{{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}
 {% endfor %}{% if more_items > 0 %}Y {{ more_items }} producto{{ more_items == 1 ? '' : 's' }} más.
 {% endif %}{% if can_act %}Ver todo en la web: {{ url }}
 {% endif %}{% endif %}

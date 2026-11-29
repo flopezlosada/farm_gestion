@@ -3,6 +3,7 @@
 namespace App\Tests\Service\ConsumerGroup;
 
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\ConsumerGroupUnit;
 use App\Entity\ConsumerGroupRound;
 use App\Entity\ConsumerGroupRoundItem;
@@ -217,6 +218,35 @@ class ConsumerGroupAnnouncerTest extends TestCase
 
         self::assertCount(ConsumerGroupAnnouncer::EMAIL_ITEMS, $list['items']);
         self::assertSame(2, $list['more_items']);
+    }
+
+    /**
+     * Las variantes de un artículo ocupan una sola línea, con su número y el
+     * precio más bajo; un producto suelto sigue saliendo como siempre.
+     */
+    public function testLasVariantesSalenAgrupadasEnUnaLinea(): void
+    {
+        $producer = $this->round->getProducers()->first();
+        $unit = (new ConsumerGroupUnit())->setName('unidad');
+        $family = (new ConsumerGroupProductFamily())->setName('Camiseta CSA')->setProducer($producer);
+        $loose = (new ConsumerGroupProduct())->setName('Aceite')->setUnit($unit);
+        $producer->addProduct($loose);
+        $this->round->addItem(new ConsumerGroupRoundItem($this->round, $loose, '9.00'));
+        foreach ([['Roja / S', '12.00'], ['Roja / M', '12.00'], ['Azul / L', '14.50']] as [$label, $price]) {
+            $variant = (new ConsumerGroupProduct())->setUnit($unit);
+            $family->addVariant($variant, $label);
+            $producer->addProduct($variant);
+            $this->round->addItem(new ConsumerGroupRoundItem($this->round, $variant, $price));
+        }
+
+        $lines = ConsumerGroupAnnouncer::emailItems($this->round)['items'];
+        $camiseta = array_values(array_filter($lines, static fn (array $l): bool => 'Camiseta CSA' === $l['name']));
+
+        self::assertCount(1, $camiseta, 'tres variantes, una línea');
+        self::assertSame(3, $camiseta[0]['variants']);
+        self::assertSame('12.00', $camiseta[0]['price']);
+        self::assertTrue($camiseta[0]['from'], 'precios distintos: «desde»');
+        self::assertSame(1, array_values(array_filter($lines, static fn (array $l): bool => 'Camiseta CSA' !== $l['name']))[0]['variants'], 'lo suelto no se marca como variantes');
     }
 
     /**

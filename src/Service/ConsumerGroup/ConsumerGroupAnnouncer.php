@@ -2,6 +2,8 @@
 
 namespace App\Service\ConsumerGroup;
 
+use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\ConsumerGroupRound;
 use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\Notification;
@@ -316,19 +318,49 @@ class ConsumerGroupAnnouncer
     }
 
     /**
-     * Qué productos lista el correo de apertura y cuántos quedan fuera. Lo usa
+     * Qué lista el correo de apertura y cuántas líneas quedan fuera. Lo usa
      * también la vista previa del diagnóstico de envíos, para que no se aparte
      * del correo real.
      *
-     * @return array{items: list<ConsumerGroupRoundItem>, more_items: int}
+     * Las variantes de un mismo artículo (color, talla…) ocupan UNA línea
+     * —«Camiseta CSA (6 variantes)»—: listarlas sueltas llenaría el boletín con
+     * lo mismo seis veces.
+     *
+     * @return array{items: list<array{name: string, price: string, unit: string, variants: int, from: bool}>, more_items: int}
      */
     public static function emailItems(ConsumerGroupRound $round): array
     {
-        $all = array_values($round->getItems()->toArray());
+        $lines = array_map(
+            self::emailLine(...),
+            FamilyGrouper::group($round->getItems(), static fn (ConsumerGroupRoundItem $item): ?ConsumerGroupProduct => $item->getProduct()),
+        );
 
         return [
-            'items' => array_slice($all, 0, self::EMAIL_ITEMS),
-            'more_items' => max(0, count($all) - self::EMAIL_ITEMS),
+            'items' => array_slice($lines, 0, self::EMAIL_ITEMS),
+            'more_items' => max(0, count($lines) - self::EMAIL_ITEMS),
+        ];
+    }
+
+    /**
+     * Una línea del correo a partir de un grupo de {@see FamilyGrouper}: el item
+     * suelto, o la familia con su número de variantes y el precio más bajo.
+     *
+     * @param array{family: ?ConsumerGroupProductFamily, entries: list<ConsumerGroupRoundItem>} $group
+     *
+     * @return array{name: string, price: string, unit: string, variants: int, from: bool}
+     */
+    private static function emailLine(array $group): array
+    {
+        $entries = $group['entries'];
+        $prices = array_map(static fn (ConsumerGroupRoundItem $i): string => $i->getPrice(), $entries);
+        $cheapest = array_reduce($prices, static fn (?string $min, string $p): string => null === $min || (float) $p < (float) $min ? $p : $min);
+
+        return [
+            'name' => $group['family']?->getName() ?? $entries[0]->getName(),
+            'price' => $cheapest,
+            'unit' => $entries[0]->getUnit(),
+            'variants' => null === $group['family'] ? 1 : count($entries),
+            'from' => count(array_unique(array_map('floatval', $prices))) > 1,
         ];
     }
 
