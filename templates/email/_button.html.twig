@@ -1,0 +1,20 @@
+{# ============================================================
+ # Botón de llamada a la acción de los correos, compatible con Outlook.
+ #
+ # Va como celda de tabla con su propio fondo: un <a> con padding se le queda
+ # plano a Outlook de escritorio, que no pinta el relleno.
+ #
+ # Recibe:
+ #   - url    destino
+ #   - label  texto del botón
+ # ============================================================ #}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px auto;">
+    <tr>
+        <td align="center" style="background:#4a7c3a; border-radius:6px;">
+            <a href="{{ url }}"
+               style="display:inline-block; padding:13px 26px; font-family:Helvetica,Arial,sans-serif; font-size:15px; font-weight:bold; color:#ffffff; text-decoration:none;">
+                {{ label }}
+            </a>
+        </td>
+    </tr>
+</table>

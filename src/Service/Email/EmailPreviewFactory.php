@@ -15,9 +15,13 @@ use App\Service\AppSettings;
 use App\Service\ConsumerGroup\ConsumerGroupAnnouncer;
 use App\Service\Delivery\DeliveryDeadline;
 use App\Service\Delivery\PickupContents;
+use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Mime\BodyRendererInterface;
+use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
+use Twig\Environment;
 
 /**
  * Construye el contexto para PREVISUALIZAR las plantillas de email del sistema
@@ -51,29 +55,113 @@ class EmailPreviewFactory
         private readonly UrlGeneratorInterface $urls,
         private readonly AppSettings $settings,
         private readonly DeliveryDeadline $deadline,
+        private readonly ConsumerGroupAnnouncer $announcer,
+        private readonly BodyRendererInterface $bodyRenderer,
+        private readonly Environment $twig,
     ) {
     }
 
     /**
-     * Devuelve [template, context] para la clave dada, o null si no se conoce.
+     * El HTML de la plantilla dada, o null si no se conoce.
      *
-     * @return array{template: string, context: array<string, mixed>}|null
+     * @param string $which clave de {@see self::TEMPLATES}
      */
-    public function build(string $which): ?array
+    public function render(string $which): ?string
     {
         $template = self::TEMPLATES[$which] ?? null;
         if ($template === null) {
             return null;
         }
 
+        if ($which === 'consumer_group_open') {
+            return $this->renderOpenEmail($this->sampleRound(), $this->partners->findOneBy([]) ?? (new Partner())->setName('Ejemplo'), true);
+        }
+
         $context = match ($which) {
             'magic_link' => $this->magicLinkContext(),
             'pickup_reminder' => $this->pickupReminderContext(),
             'admin_summary' => $this->adminSummaryContext(),
-            'consumer_group_open' => $this->consumerGroupOpenContext(),
         };
 
-        return ['template' => $template, 'context' => $context];
+        return $this->twig->render($template, $context);
+    }
+
+    /**
+     * El correo de «pedido abierto» de UN pedido, tal como lo recibiría la
+     * socia dada.
+     *
+     * Se construye con el mismo código que el envío real
+     * ({@see ConsumerGroupAnnouncer::openEmail()}): la vista previa no puede
+     * apartarse de lo que sale. Las imágenes incrustadas del correo (`cid:`) se
+     * convierten en `data:` para que el navegador las pinte.
+     *
+     * Siempre con los botones: es lo que ve la mayoría. A quien no puede entrar
+     * en la web se le quitan, y eso depende de cada socia.
+     *
+     * @param ConsumerGroupRound $round   el pedido
+     * @param Partner            $partner destinataria
+     * @param bool               $sample  el pedido es el de ejemplo (sin ficha real a la que enlazar)
+     */
+    public function renderOpenEmail(ConsumerGroupRound $round, Partner $partner, bool $sample = false): string
+    {
+        return $this->renderHtml($this->openEmail($round, $partner, $sample));
+    }
+
+    /**
+     * El correo de «pedido abierto» de un pedido, listo para enviar como prueba.
+     *
+     * @param ConsumerGroupRound $round   el pedido
+     * @param Partner            $partner a quien se dirige (para el saludo y el pie)
+     * @param string             $address dirección real a la que llegará
+     */
+    public function openTestEmail(ConsumerGroupRound $round, Partner $partner, string $address): TemplatedEmail
+    {
+        $email = $this->openEmail($round, $partner, false, $address);
+
+        return $email->subject('[Prueba] ' . $email->getSubject());
+    }
+
+    /**
+     * Correo de apertura con los botones activos.
+     *
+     * @param ConsumerGroupRound $round   el pedido
+     * @param Partner            $partner destinataria
+     * @param bool               $sample  pedido de ejemplo: enlaza a la lista de pedidos, no a una ficha
+     * @param string             $address dirección de destino
+     */
+    private function openEmail(ConsumerGroupRound $round, Partner $partner, bool $sample, string $address = 'preview@example.org'): TemplatedEmail
+    {
+        $email = $this->announcer->openEmail(
+            $round,
+            $partner,
+            $address,
+            $sample ? $this->urls->generate('panel_consumer_group_index', [], UrlGeneratorInterface::ABSOLUTE_URL) : $this->announcer->roundUrl($round),
+            $this->announcer->preferencesUrl(),
+        );
+
+        return $email->context(['can_act' => true] + $email->getContext());
+    }
+
+    /**
+     * Pinta el correo y devuelve su HTML con las imágenes incrustadas como
+     * `data:`.
+     *
+     * @param TemplatedEmail $email correo sin renderizar
+     */
+    private function renderHtml(TemplatedEmail $email): string
+    {
+        $this->bodyRenderer->render($email);
+        $html = (string) $email->getHtmlBody();
+
+        foreach ($email->getAttachments() as $part) {
+            if (!$part instanceof DataPart || $part->getDisposition() !== 'inline') {
+                continue;
+            }
+            $dataUri = sprintf('data:%s/%s;base64,%s', $part->getMediaType(), $part->getMediaSubtype(), base64_encode($part->getBody()));
+            $html = str_replace('cid:' . $part->getFilename(), $dataUri, $html);
+        }
+
+        return $html;
     }
 
     /**
@@ -129,18 +217,15 @@ class EmailPreviewFactory
     }
 
     /**
-     * Aviso de pedido abierto del grupo de consumo, con un pedido de ejemplo
-     * construido en memoria.
+     * Pedido de ejemplo construido en memoria para la vista previa genérica.
      *
      * NO se busca un pedido real en la base, a diferencia de las demás previews:
      * el módulo va detrás de un feature-flag y lo normal mientras está en rodaje
      * es que no haya ninguno, así que la preview saldría vacía justo cuando más
-     * se mira —al preparar el primer envío—. El socix sí es real, que es lo que
-     * enseña cómo queda el saludo.
-     *
-     * @return array<string, mixed>
+     * se mira —al preparar el primer envío—. Para ver un pedido real está la
+     * vista previa de su propia ficha.
      */
-    private function consumerGroupOpenContext(): array
+    private function sampleRound(): ConsumerGroupRound
     {
         $producer = (new Producer())->setName('Almazara de la Sierra');
         $product = (new ConsumerGroupProduct())->setName('Aceite de oliva virgen extra')->setUnit((new ConsumerGroupUnit())->setName('garrafa de 5 L'));
@@ -154,16 +239,7 @@ class EmailPreviewFactory
             ->setDeliveryDate(new \DateTime('+17 days'));
         $round->addItem(new ConsumerGroupRoundItem($round, $product, '42.00'));
 
-        // Sin fotos: la vista previa se pinta en la web, no es un correo al que
-        // incrustarlas.
-        return ConsumerGroupAnnouncer::emailItems($round) + [
-            'photos' => [],
-            'partner' => $this->partners->findOneBy([]) ?? (new Partner())->setName('Ejemplo'),
-            'round' => $round,
-            'url' => $this->urls->generate('panel_consumer_group_index', [], UrlGeneratorInterface::ABSOLUTE_URL),
-            'preferences_url' => $this->urls->generate('panel_notifications', [], UrlGeneratorInterface::ABSOLUTE_URL),
-            'can_act' => true,
-        ];
+        return $round;
     }
 
     /**

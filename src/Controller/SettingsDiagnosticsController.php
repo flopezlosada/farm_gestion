@@ -152,12 +152,12 @@ class SettingsDiagnosticsController extends AbstractController
     #[Route('/preview/{which}', name: 'settings_diagnostics_preview', methods: ['GET'])]
     public function preview(string $which): Response
     {
-        $preview = $this->previewFactory->build($which);
-        if ($preview === null) {
+        $html = $this->previewFactory->render($which);
+        if ($html === null) {
             throw $this->createNotFoundException('Plantilla de previsualización desconocida.');
         }
 
-        return $this->render($preview['template'], $preview['context']);
+        return new Response($html);
     }
 
     /**

@@ -65,8 +65,12 @@ class ConsumerGroupAnnouncer
     /** Clase de efecto del aviso al móvil, uno por pedido. */
     private const EFFECT_PUSH = 'consumer_group_open_push';
 
-    /** Productos que lista el correo de apertura; del resto sólo se dice cuántos son. */
-    public const EMAIL_ITEMS = 10;
+    /**
+     * Productos que lista el correo de apertura; del resto sólo se dice cuántos
+     * son. Corta a propósito: es un boletín que invita a entrar, no el catálogo,
+     * y una lista larga empuja el botón fuera de la pantalla.
+     */
+    public const EMAIL_ITEMS = 5;
 
     public function __construct(
         private readonly PartnerRepository $partners,
@@ -233,12 +237,8 @@ class ConsumerGroupAnnouncer
             return 0;
         }
 
-        $url = $this->urls->generate(
-            'panel_consumer_group_show',
-            ['id' => $round->getId()],
-            UrlGeneratorInterface::ABSOLUTE_URL
-        );
-        $preferencesUrl = $this->urls->generate('panel_notifications', [], UrlGeneratorInterface::ABSOLUTE_URL);
+        $url = $this->roundUrl($round);
+        $preferencesUrl = $this->preferencesUrl();
 
         $sent = 0;
         foreach ($this->emailRecipients() as $partner) {
@@ -265,8 +265,28 @@ class ConsumerGroupAnnouncer
     }
 
     /**
-     * El correo de apertura para una socia, con las miniaturas de los productos
-     * que lista.
+     * Ficha del pedido en el panel, con URL absoluta: lo que enlaza el correo.
+     *
+     * @param ConsumerGroupRound $round el pedido
+     */
+    public function roundUrl(ConsumerGroupRound $round): string
+    {
+        return $this->urls->generate('panel_consumer_group_show', ['id' => $round->getId()], UrlGeneratorInterface::ABSOLUTE_URL);
+    }
+
+    /**
+     * Pantalla de avisos, con URL absoluta: donde se apaga este correo.
+     */
+    public function preferencesUrl(): string
+    {
+        return $this->urls->generate('panel_notifications', [], UrlGeneratorInterface::ABSOLUTE_URL);
+    }
+
+    /**
+     * El correo de apertura para una socia, con la foto de portada incrustada.
+     *
+     * Público porque lo reutilizan la vista previa y el envío de prueba del
+     * pedido: lo que se ve ahí es, por construcción, lo que sale.
      *
      * @param ConsumerGroupRound $round          el pedido que se abre
      * @param Partner            $partner        destinataria
@@ -274,24 +294,20 @@ class ConsumerGroupAnnouncer
      * @param string             $url            ficha del pedido en el panel
      * @param string             $preferencesUrl pantalla de avisos
      */
-    private function openEmail(ConsumerGroupRound $round, Partner $partner, string $address, string $url, string $preferencesUrl): TemplatedEmail
+    public function openEmail(ConsumerGroupRound $round, Partner $partner, string $address, string $url, string $preferencesUrl): TemplatedEmail
     {
         $email = (new TemplatedEmail())
             ->to($address)
             ->subject($this->subject($round))
             ->htmlTemplate('email/consumer_group_open.html.twig')
             ->textTemplate('email/consumer_group_open.txt.twig');
-        $list = self::emailItems($round);
 
-        return $email->context($list + [
+        return $email->context(self::emailItems($round) + [
             'partner' => $partner,
             'round' => $round,
             'url' => $url,
             'preferences_url' => $preferencesUrl,
-            'photos' => $this->photos->embed($email, array_map(
-                static fn (ConsumerGroupRoundItem $item) => $item->getProduct(),
-                $list['items'],
-            )),
+            'cover' => $this->photos->embedCover($email, $round),
             // Los enlaces exigen sesión: a quien no puede entrar no se le pinta
             // un botón que sólo le llevaría al login. Mismo criterio que el
             // recordatorio de la cesta y el aviso de voluntariado.

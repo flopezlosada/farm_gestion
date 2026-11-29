@@ -101,3 +101,14 @@ liip_imagine:
         strip: ~
         thumbnail: { allow_upscale: false, size: [1600, 1600], mode: inset }
         background: { color: '#ffffff' }
+
+    # Portada del aviso de «pedido abierto» (ConsumerGroupEmailPhotos::embedCover):
+    # va incrustada, así que pesa en cada correo. 1120 px es el ancho útil del
+    # correo a doble densidad; el recorte 4:3 deja una portada de altura previsible.
+    consumer_group_email_cover:
+      format: jpeg
+      quality: 80
+      filters:
+        strip: ~
+        thumbnail: { allow_upscale: false, size: [1120, 840], mode: outbound }
+        background: { color: '#ffffff' }
