@@ -262,6 +262,22 @@ class ConsumerGroupRound
     private ?User $createdBy = null;
 
     /**
+     * Clave con la que se etiquetan las fotos PROPIAS del pedido en la tabla de
+     * media polimórfica (`image.object_class`), como {@see ConsumerGroupProduct::OBJECT_CLASS}.
+     */
+    public const OBJECT_CLASS = 'consumergroupround';
+
+    /**
+     * Foto de portada del aviso de apertura: una de las de los productos del
+     * pedido o una subida para el pedido. Null = se usa la primera foto de los
+     * productos. SET NULL al borrar la imagen: la portada nunca debe dejar el
+     * pedido sin poder borrarse ni romperlo, solo volver al criterio por defecto.
+     * @ORM\ManyToOne(targetEntity="Image")
+     * @ORM\JoinColumn(name="cover_image_id", nullable=true, onDelete="SET NULL")
+     */
+    private ?Image $coverImage = null;
+
+    /**
      * Productos incluidos en esta ronda, con su precio de ronda ({@see ConsumerGroupRoundItem}).
      * @ORM\OneToMany(targetEntity="ConsumerGroupRoundItem", mappedBy="round", cascade={"persist", "remove"}, orphanRemoval=true)
      * @ORM\OrderBy({"sortOrder": "ASC", "id": "ASC"})
@@ -832,6 +848,20 @@ class ConsumerGroupRound
     public function setCreatedBy(?User $createdBy): self
     {
         $this->createdBy = $createdBy;
+        return $this;
+    }
+
+    /**
+     * Portada elegida para el aviso, o null si se deja la automática.
+     */
+    public function getCoverImage(): ?Image
+    {
+        return $this->coverImage;
+    }
+
+    public function setCoverImage(?Image $coverImage): self
+    {
+        $this->coverImage = $coverImage;
         return $this;
     }
 

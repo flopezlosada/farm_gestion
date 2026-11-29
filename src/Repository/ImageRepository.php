@@ -62,6 +62,39 @@ class ImageRepository extends EntityRepository
         return $byId;
     }
 
+    /**
+     * TODAS las fotos de varias entidades anfitrionas, en una sola consulta.
+     * Cada lista va de más reciente a más antigua, como {@see findForObject()}.
+     *
+     * @param string    $objectClass clase lógica (p.ej. "consumergroupproduct")
+     * @param list<int> $ids         ids de las entidades anfitrionas
+     *
+     * @return array<int, list<\App\Entity\Image>> fotos por id de anfitrión; sin entrada = sin fotos
+     */
+    public function findAllForObjects(string $objectClass, array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        $images = $this->createQueryBuilder('i')
+            ->andWhere('i.objectClass = :object_class')
+            ->andWhere('i.foreignKey IN (:ids)')
+            ->setParameter('object_class', $objectClass)
+            ->setParameter('ids', array_map('strval', $ids))
+            ->orderBy('i.created', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        $byId = [];
+        foreach ($images as $image) {
+            $byId[(int) $image->getForeignKey()][] = $image;
+        }
+
+        return $byId;
+    }
+
     public function findForObject(string $objectClass, $foreignKey): array
     {
         return $this->createQueryBuilder('i')

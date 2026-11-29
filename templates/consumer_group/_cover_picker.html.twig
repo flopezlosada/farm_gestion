@@ -1,0 +1,42 @@
+{# ============================================================
+ # Portada del aviso de «pedido abierto»: se elige con un clic entre las fotos
+ # de los productos del pedido (y las propias ya subidas), o se sube una nueva.
+ #
+ # Recibe:
+ #   - form          el formulario del pedido (con coverImage y coverFile)
+ #   - cover_images  Image por id, para pintar cada opción con su foto
+ # ============================================================ #}
+{% import '_macros/csa.html.twig' as csa %}
+
+<style>
+    .cg-cover { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--csa-sp-3); margin-bottom: var(--csa-sp-4); }
+    .cg-cover__card { position: relative; display: flex; flex-direction: column; gap: var(--csa-sp-1); cursor: pointer;
+        border: 2px solid var(--csa-rule); border-radius: 8px; overflow: hidden; background: var(--csa-surface, #fff); }
+    .cg-cover__card img { display: block; width: 100%; height: 110px; object-fit: cover; }
+    .cg-cover__card input { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; }
+    .cg-cover__card:has(input:checked) { border-color: var(--csa-green, #4a7c3a); box-shadow: 0 0 0 2px var(--csa-green, #4a7c3a); }
+    .cg-cover__caption { padding: 0 var(--csa-sp-2) var(--csa-sp-2); font-size: .85rem; line-height: 1.3; }
+    .cg-cover__card--auto { justify-content: center; min-height: 110px; padding: var(--csa-sp-3); }
+</style>
+
+{% embed '_components/csa_form_section.html.twig' with { num: '2', title: 'Portada del aviso', subtitle: 'La foto grande del correo que avisa de este pedido.' } %}
+    {% block body %}
+        {% import '_macros/csa.html.twig' as csa %}
+        <div class="cg-cover">
+            {% for radio in form.coverImage %}
+                {% set image = cover_images[radio.vars.value]|default(null) %}
+                <label class="cg-cover__card{{ image ? '' : ' cg-cover__card--auto' }}">
+                    {{ form_widget(radio) }}
+                    {% if image %}
+                        <img src="{{ asset(image.webPath)|imagine_filter('cg_photo_card') }}" alt="" loading="lazy">
+                        <span class="cg-cover__caption">{{ image.title }}</span>
+                    {% else %}
+                        <span class="cg-cover__caption">{{ radio.vars.label }}</span>
+                    {% endif %}
+                </label>
+            {% endfor %}
+        </div>
+        {{ form_errors(form.coverImage) }}
+        {{ csa.field(form.coverFile, 'O sube una foto propia', { widget_class: 'csa-input' }) }}
+    {% endblock %}
+{% endembed %}
