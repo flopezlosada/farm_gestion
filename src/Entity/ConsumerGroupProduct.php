@@ -85,6 +85,22 @@ class ConsumerGroupProduct
     private bool $halfUnits = false;
 
     /**
+     * Familia de la que este producto es una variante (color, talla…), o null si se
+     * vende suelto. SET NULL: sin la familia, la variante sigue siendo un producto
+     * válido con su nombre completo.
+     * @ORM\ManyToOne(targetEntity="ConsumerGroupProductFamily", inversedBy="variants")
+     * @ORM\JoinColumn(name="family_id", nullable=true, onDelete="SET NULL")
+     */
+    private ?ConsumerGroupProductFamily $family = null;
+
+    /**
+     * Qué distingue a esta variante dentro de su familia («Roja / M»).
+     * @ORM\Column(name="variant_label", type="string", length=120, nullable=true)
+     */
+    #[Assert\Length(max: 120)]
+    private ?string $variantLabel = null;
+
+    /**
      * Descripción del producto (variedad, formato, origen…), opcional.
      * @ORM\Column(type="text", nullable=true)
      */
@@ -139,6 +155,53 @@ class ConsumerGroupProduct
     {
         $this->name = $name;
         return $this;
+    }
+
+    public function getFamily(): ?ConsumerGroupProductFamily
+    {
+        return $this->family;
+    }
+
+    public function setFamily(?ConsumerGroupProductFamily $family): self
+    {
+        $this->family = $family;
+        $this->refreshName();
+
+        return $this;
+    }
+
+    public function getVariantLabel(): ?string
+    {
+        return $this->variantLabel;
+    }
+
+    public function setVariantLabel(?string $variantLabel): self
+    {
+        $this->variantLabel = $variantLabel;
+        $this->refreshName();
+
+        return $this;
+    }
+
+    /**
+     * ¿Es la variante de una familia?
+     */
+    public function isVariant(): bool
+    {
+        return null !== $this->family && null !== $this->variantLabel;
+    }
+
+    /**
+     * El nombre de una variante es siempre «familia · etiqueta»: el pedido, el CSV
+     * del productor y los correos lo leen de aquí y se entienden sin conocer la
+     * familia. Se recalcula al cambiar la familia, la etiqueta o el nombre de la
+     * familia; un producto suelto conserva el nombre que se le puso.
+     */
+    public function refreshName(): void
+    {
+        if ($this->isVariant()) {
+            $this->name = mb_substr($this->family->getName().' · '.$this->variantLabel, 0, 180);
+        }
     }
 
     public function getUnit(): ?ConsumerGroupUnit

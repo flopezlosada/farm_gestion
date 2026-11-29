@@ -1,0 +1,95 @@
+{# ============================================================
+ # Ficha de un artículo con variantes.
+ #   - family      ConsumerGroupProductFamily
+ #   - photos      Image[]
+ #   - photo_form  FormView|null
+ # La familia no se vende: cada variante es un producto con su propia ficha.
+ # ============================================================ #}
+{% extends '_layouts/csa_shell.html.twig' %}
+{% import '_macros/csa.html.twig' as csa %}
+
+{% set can_edit = is_granted('ROLE_GESTION_GRUPO_CONSUMO_EDIT') %}
+
+{% block title %}{{ family.name }} · {{ family.producer.name }}{% endblock %}
+
+{% block csa_crumbs %}
+    <a href="{{ path('dashboard') }}">Inicio</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('consumer_group_producer_index') }}">Productores</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('consumer_group_producer_show', { id: family.producer.id }) }}">{{ family.producer.name }}</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <span class="csa-topbar__crumb-active">{{ family.name }}</span>
+{% endblock %}
+
+{% block csa_main %}
+    {{ csa.page_header('Artículo con variantes', family.name, family.producer.name) }}
+
+    <div class="csa-stack-lg">
+        <div class="csa-card">
+            <h2 class="csa-card__title">Variantes ({{ family.variants|length }})</h2>
+            <p class="csa-muted" style="margin-top: 0;">Cada variante es un producto: se añade al pedido, se pide y se cobra por separado.</p>
+            <div class="prl prl-table-wrap">
+                <table class="prl-table">
+                    <thead><tr><th>Variante</th><th class="tight">Unidad</th><th class="tight">Estado</th></tr></thead>
+                    <tbody>
+                        {% for variant in family.variants %}
+                            <tr>
+                                <td><a href="{{ path('consumer_group_product_show', { id: variant.id }) }}">{{ variant.variantLabel }}</a></td>
+                                <td class="tight">{{ variant.unit }}</td>
+                                <td class="tight">{{ variant.active ? 'Activo' : 'Inactivo' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if can_edit %}
+                <form method="post" action="{{ path('consumer_group_family_add_variant', { id: family.id }) }}" class="csa-row" style="margin-top: var(--csa-sp-4); align-items: flex-end; flex-wrap: wrap;">
+                    <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_family_variant_' ~ family.id) }}">
+                    <div>
+                        <label class="csa-field__label" for="family-variant-label">Nueva variante</label>
+                        <input type="text" id="family-variant-label" name="label" maxlength="120" class="csa-input" placeholder="Verde / L" required>
+                    </div>
+                    <button type="submit" class="csa-btn csa-btn--secondary csa-btn--sm"><i class="fa fa-plus"></i> Añadir variante</button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="csa-card">
+            <h2 class="csa-card__title">Fotos del artículo</h2>
+            <p class="csa-muted" style="margin-top: 0;">Comunes a todas las variantes. Click en una foto para verla en grande.</p>
+            {% include '_components/cg_product_gallery.html.twig' with {
+                product: family,
+                photos: photos,
+                photo_form: photo_form,
+                delete_route: 'consumer_group_family_photo_delete',
+                csrf_prefix: 'consumer_group_family_photo_'
+            } %}
+        </div>
+
+        {% if can_edit %}
+            <div class="csa-card">
+                <h2 class="csa-card__title">Nombre y descripción</h2>
+                <p class="csa-muted" style="margin-top: 0;">Al cambiar el nombre se renombran todas las variantes.</p>
+                <form method="post" action="{{ path('consumer_group_family_edit', { id: family.id }) }}" class="csa-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_family_edit_' ~ family.id) }}">
+                    <input type="text" name="name" value="{{ family.name }}" maxlength="150" class="csa-input" required>
+                    <textarea name="description" rows="3" class="csa-textarea">{{ family.description }}</textarea>
+                    <div><button type="submit" class="csa-btn csa-btn--primary csa-btn--sm">Guardar</button></div>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% block more_css %}
+    {{ parent() }}
+    {% include '_components/cg_gallery_styles.html.twig' %}
+    {% include '_components/cg_lightbox_styles.html.twig' %}
+{% endblock %}
+
+{% block more_js %}
+    {{ parent() }}
+    {% include '_components/cg_lightbox.html.twig' %}
+{% endblock %}

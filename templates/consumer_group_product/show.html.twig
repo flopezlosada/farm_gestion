@@ -37,6 +37,7 @@
                 <div class="prt-hero__meta">
                     <span>{{ product.producer.name }}</span>
                     {% if product.category %}<span class="sep">·</span><span>{{ product.category.name }}</span>{% endif %}
+                    {% if product.family %}<span class="sep">·</span><a href="{{ path('consumer_group_family_show', { id: product.family.id }) }}">Variante de «{{ product.family.name }}»</a>{% endif %}
                 </div>
             </div>
             <div class="prt-hero__actions">

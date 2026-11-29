@@ -79,54 +79,35 @@
                         {% endif %}
 
                         <div class="cg-order-form" data-cg-lightbox-gallery>
-                            {% for item in round.items %}
-                                {% set foto = item.product ? photos[item.product.id]|default(null) : null %}
-                                <div class="cg-order-line">
-                                    {# La foto, cuando la hay, delante del nombre: una lista de
-                                     # texto se lee como un albarán; con la imagen del bote se
-                                     # reconoce lo que se está pidiendo. #}
-                                    {% if foto %}
-                                        {% include '_components/cg_photo_trigger.html.twig' with { photo: foto, caption: item.name, class: 'cg-order-line__photo' } only %}
-                                    {% endif %}
-                                    <label class="cg-order-line__label" for="cg-qty-{{ item.id }}">
-                                        {{ item.name }}
-                                        <span class="csa-muted">· {{ item.price|number_format(2, ',', '.') }} € / {{ item.unit }}</span>
-                                        {% if round.mixed and item.product %}<span class="cg-order-line__desc">{{ item.product.producer }}</span>{% endif %}
-                                        {% if item.product and item.product.description %}
-                                            <span class="cg-order-line__desc">{{ item.product.description|striptags|u.truncate(80, '…', false) }}</span>
-                                        {% endif %}
-                                    </label>
-                                    {# EL SALTO LO DICE EL PRODUCTO, no el formulario. Lo que viene
-                                     # en formato cerrado se pide entero —una garrafa de 5 L no se
-                                     # parte—, y lo que se vende por peso, de medio en medio. Con
-                                     # un paso decimal para todos, las flechas llevaban a pedir
-                                     # «0,03 garrafas», que no quiere decir nada y llegaba así al
-                                     # pedido del productor. #}
-                                    {% set medios = item.product and item.product.halfUnits %}
-                                    <input type="number" min="0"
-                                           step="{{ medios ? '0.5' : '1' }}"
-                                           inputmode="{{ medios ? 'decimal' : 'numeric' }}"
-                                           id="cg-qty-{{ item.id }}"
-                                           name="quantity[{{ item.id }}]"
-                                           {# `+ 0` y no number_format(0): lo guardado es «2.00» o
-                                            # «2.50», y number_format redondearía el medio kilo a
-                                            # 1 kg. Sumar cero lo pasa a número y se imprime «2» o
-                                            # «2.5», con el punto que espera un campo numérico.
-                                            # Vacío sigue vacío, para que se vea el placeholder. #}
-                                           value="{{ quantities[item.id] is defined ? quantities[item.id] + 0 : '' }}"
-                                           class="csa-input cg-order-line__qty"
-                                           placeholder="0"
-                                           data-cg-price="{{ item.price }}">
-                                    {# Aquí iba la unidad OTRA VEZ —ya está en la etiqueta, al lado
-                                     # del precio, que es donde se entiende—. En su lugar, lo que
-                                     # no se sabía: cuánto suma esta línea. #}
-                                    {# Ya calculado desde el servidor, como el total: el JavaScript
-                                     # sólo lo va actualizando. #}
-                                    <span class="cg-order-line__sub" data-cg-sub>
-                                        {%- set pedido = quantities[item.id]|default(0) -%}
-                                        {%- if pedido > 0 %}{{ (pedido * item.price)|number_format(2, ',', '.') }} €{% endif -%}
-                                    </span>
-                                </div>
+                            {% for group in item_groups %}
+                                {% if group.family %}
+                                    {# Un artículo con variantes: una tarjeta con su galería y una fila
+                                     # de cantidad por variante. Cada variante es un producto más del
+                                     # pedido, así que el envío sigue siendo quantity[item_id]. #}
+                                    {% set fotos = family_photos[group.family.id]|default([]) %}
+                                    <div class="cg-variants">
+                                        <div class="cg-variants__head">
+                                            {% if fotos is not empty %}
+                                                <div class="cg-variants__gallery">
+                                                    {% for foto in fotos %}
+                                                        {% include '_components/cg_photo_trigger.html.twig' with { photo: foto, caption: group.family.name, class: 'cg-variants__photo' } only %}
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+                                            <div>
+                                                <strong>{{ group.family.name }}</strong>
+                                                {% if round.mixed %}<span class="cg-order-line__desc">{{ group.family.producer }}</span>{% endif %}
+                                                {% if group.family.description %}<span class="cg-order-line__desc">{{ group.family.description|striptags|u.truncate(120, '…', false) }}</span>{% endif %}
+                                            </div>
+                                        </div>
+                                        {% for item in group.entries %}
+                                            {% include 'Panel/consumer_group/_order_line.html.twig' with { item: item, round: round, quantities: quantities, foto: null, variant: true } only %}
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    {% set item = group.entries[0] %}
+                                    {% include 'Panel/consumer_group/_order_line.html.twig' with { item: item, round: round, quantities: quantities, foto: item.product ? photos[item.product.id]|default(null) : null, variant: false } only %}
+                                {% endif %}
                             {% endfor %}
                         </div>
 
@@ -230,6 +211,11 @@
         .cg-order-line__desc { display: block; font-size: .85rem; color: var(--csa-muted); }
         .cg-order-line__qty { flex: 0 0 6rem; }
         .cg-order-line__sub { flex: 0 0 5.5rem; text-align: right; font-weight: 600; }
+        .cg-variants { border: 1px solid var(--csa-rule); border-radius: 10px; padding: var(--csa-sp-3); display: flex; flex-direction: column; gap: var(--csa-sp-3); }
+        .cg-variants__head { display: flex; gap: var(--csa-sp-3); align-items: flex-start; flex-wrap: wrap; }
+        .cg-variants__gallery { display: flex; gap: var(--csa-sp-2); flex-wrap: wrap; }
+        .cg-variants__photo { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; cursor: zoom-in; }
+        .cg-variants .cg-order-line { padding-left: var(--csa-sp-2); }
         .cg-order-summary { margin: 0; padding-left: var(--csa-sp-4); }
         .cg-order-total { display: flex; justify-content: space-between; align-items: baseline;
             gap: var(--csa-sp-3); margin-top: var(--csa-sp-4); padding-top: var(--csa-sp-3);
