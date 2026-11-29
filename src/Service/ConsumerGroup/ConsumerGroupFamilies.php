@@ -11,7 +11,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\File;
 
 /**
- * Alta de familias de productos con sus variantes.
+ * Alta de familias de productos y de sus variantes, de una en una.
  *
  * Cada variante es un {@see ConsumerGroupProduct} normal (con su categoría, unidad
  * y medias unidades), de modo que el resto del módulo no distingue una variante de
@@ -26,36 +26,19 @@ class ConsumerGroupFamilies
     }
 
     /**
-     * Crea la familia con su primera variante y le cuelga las fotos. La variante da a
-     * la familia la categoría, la unidad y las medias unidades que heredarán las que
-     * se añadan después ({@see self::addVariant()}).
+     * Crea la familia, sin variantes, y le cuelga las fotos comunes.
      *
      * @param File[] $files fotos de la familia ya validadas
      */
-    public function create(
-        Producer $producer,
-        string $name,
-        ?string $description,
-        ?ConsumerGroupCategory $category,
-        ConsumerGroupUnit $unit,
-        bool $halfUnits,
-        string $firstLabel,
-        array $files,
-    ): ConsumerGroupProductFamily {
+    public function create(Producer $producer, string $name, ?string $description, array $files): ConsumerGroupProductFamily
+    {
         $family = (new ConsumerGroupProductFamily())
             ->setProducer($producer)
             ->setName($name)
             ->setDescription($description);
 
-        $this->em->wrapInTransaction(function () use ($family, $producer, $category, $unit, $halfUnits, $firstLabel, $files): void {
+        $this->em->wrapInTransaction(function () use ($family, $files): void {
             $this->em->persist($family);
-            $variant = (new ConsumerGroupProduct())
-                ->setCategory($category)
-                ->setUnit($unit)
-                ->setHalfUnits($halfUnits)
-                ->setSortOrder($producer->getProducts()->count());
-            $family->addVariant($variant, trim($firstLabel));
-            $this->em->persist($variant);
             $this->em->flush();
             $this->attachPhotos($family, $files);
             $this->em->flush();
@@ -65,34 +48,63 @@ class ConsumerGroupFamilies
     }
 
     /**
-     * Añade una variante a una familia existente, con la categoría, unidad y medias
-     * unidades de las que ya tiene.
+     * Valores con los que se rellena el formulario de la siguiente variante: los de la
+     * última que se añadió, porque lo normal es que las hermanas se vendan igual.
+     *
+     * @return array{unit: ?ConsumerGroupUnit, category: ?ConsumerGroupCategory, halfUnits: bool}
+     */
+    public function defaultsFor(ConsumerGroupProductFamily $family): array
+    {
+        $last = $family->getVariants()->last() ?: null;
+
+        return [
+            'unit'      => $last?->getUnit(),
+            'category'  => $last?->getCategory(),
+            'halfUnits' => $last?->isHalfUnits() ?? false,
+        ];
+    }
+
+    /**
+     * Añade una variante a la familia, con su foto si la trae.
+     *
+     * La etiqueta repetida se detecta sin distinguir mayúsculas, también con tildes.
      *
      * @throws \InvalidArgumentException si la etiqueta está vacía o ya existe
      */
-    public function addVariant(ConsumerGroupProductFamily $family, string $label): ConsumerGroupProduct
-    {
+    public function addVariant(
+        ConsumerGroupProductFamily $family,
+        string $label,
+        ConsumerGroupUnit $unit,
+        ?ConsumerGroupCategory $category,
+        bool $halfUnits,
+        ?File $photo,
+    ): ConsumerGroupProduct {
         $label = trim($label);
         if ('' === $label) {
             throw new \InvalidArgumentException('Escribe qué distingue a la variante, por ejemplo «Verde / L».');
         }
-        $template = $family->getVariants()->first() ?: null;
-        if (null === $template) {
-            throw new \InvalidArgumentException('La familia no tiene ninguna variante de la que copiar la unidad.');
-        }
+        $key = mb_strtolower($label);
         foreach ($family->getVariants() as $existing) {
-            if (0 === strcasecmp((string) $existing->getVariantLabel(), $label)) {
+            if (mb_strtolower((string) $existing->getVariantLabel()) === $key) {
                 throw new \InvalidArgumentException(sprintf('Ya existe la variante «%s».', $label));
             }
         }
 
         $variant = (new ConsumerGroupProduct())
-            ->setCategory($template->getCategory())
-            ->setUnit($template->getUnit())
-            ->setHalfUnits($template->isHalfUnits())
+            ->setCategory($category)
+            ->setUnit($unit)
+            ->setHalfUnits($halfUnits)
             ->setSortOrder($family->getProducer()->getProducts()->count());
         $family->addVariant($variant, $label);
-        $this->em->persist($variant);
+
+        $this->em->wrapInTransaction(function () use ($variant, $photo): void {
+            $this->em->persist($variant);
+            $this->em->flush();
+            if (null !== $photo) {
+                $this->photos->addPhotoTo(ConsumerGroupProduct::OBJECT_CLASS, (int) $variant->getId(), $photo, $variant->getName());
+                $this->em->flush();
+            }
+        });
 
         return $variant;
     }

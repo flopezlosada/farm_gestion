@@ -2,7 +2,7 @@
  # Alta de un artículo con variantes (color, talla…).
  #   - producer  Producer
  #   - form      FormView (ConsumerGroupFamilyType)
- # De las opciones salen todas las combinaciones, una variante (producto) cada una.
+ # Se crea el artículo y, a continuación, se le añaden las variantes una a una.
  # ============================================================ #}
 {% extends '_layouts/csa_shell.html.twig' %}
 {% import '_macros/csa.html.twig' as csa %}
@@ -25,31 +25,17 @@
 
     {{ form_start(form, { attr: { class: 'csa-form-narrow', 'data-csa-dropdowns': '1' } }) }}
         <div class="csa-stack-lg">
-            {% embed '_components/csa_form_section.html.twig' with { num: '1', title: 'Artículo', subtitle: 'Lo que tienen en común todas las variantes.' } %}
+            {% embed '_components/csa_form_section.html.twig' with { num: '1', title: 'Artículo', subtitle: 'Lo que tienen en común todas las variantes. La unidad y la categoría se eligen en cada variante.' } %}
                 {% block body %}
                     {% import '_macros/csa.html.twig' as csa %}
                     <div class="csa-form-grid">
                         {{ csa.field(form.name, 'Artículo', { full: true }) }}
-                        {{ csa.field(form.category, 'Categoría') }}
-                        {{ csa.field(form.unit, 'Unidad de venta', { attr: { 'data-csa-no-search': '1' } }) }}
                         {{ csa.field(form.description, 'Descripción', { full: true, widget_class: 'csa-textarea' }) }}
                     </div>
-                    <label class="csa-check" style="display:flex; align-items:flex-start; gap: var(--csa-sp-2); margin-top: var(--csa-sp-4);">
-                        {{ form_widget(form.halfUnits) }}
-                        <span>Se puede pedir en medias unidades</span>
-                    </label>
                 {% endblock %}
             {% endembed %}
 
-            {% embed '_components/csa_form_section.html.twig' with { num: '2', title: 'Variantes', subtitle: 'Cada variante es un producto que se pide por separado.' } %}
-                {% block body %}
-                    {% import '_macros/csa.html.twig' as csa %}
-                    {{ csa.field(form.firstVariant, 'Primera variante', { full: true }) }}
-                    <p class="csa-field__hint">{{ form.firstVariant.vars.help }}</p>
-                {% endblock %}
-            {% endembed %}
-
-            {% embed '_components/csa_form_section.html.twig' with { num: '3', title: 'Fotos', subtitle: 'Las ve la socia en la tarjeta del artículo.' } %}
+            {% embed '_components/csa_form_section.html.twig' with { num: '2', title: 'Fotos', subtitle: 'Las ve la socia en la tarjeta del artículo.' } %}
                 {% block body %}
                     {% import '_macros/csa.html.twig' as csa %}
                     {{ csa.field(form.photos, 'Fotos', { full: true, widget_class: 'csa-input' }) }}
