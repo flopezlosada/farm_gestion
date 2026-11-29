@@ -5,6 +5,7 @@
  #   - product     ConsumerGroupProduct
  #   - photos      Image[]
  #   - photo_form  FormView|null
+ #   - variant_form FormView|null  primera variante; null si ya es variante o sin permiso de edición
  #   - history     ConsumerGroupRoundItem[] más reciente primero
  #   - stats       { rounds, quantity, money, avgPrice }
  # Mismo lenguaje visual que producer/show.html.twig (hero .prt + pestañas).
@@ -47,6 +48,10 @@
                         <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_product_duplicate_' ~ product.id) }}">
                         <button type="submit" class="prt-btn"><i class="fa fa-clone"></i> Duplicar</button>
                     </form>
+                    {% if variant_form %}
+                        <a href="#cg-add-variant" class="prt-btn" title="Otra talla, color o formato de este producto"
+                           onclick="document.getElementById('cg-add-variant').open = true;"><i class="fa fa-th-large"></i> Añadir variante</a>
+                    {% endif %}
                     <a href="{{ path('consumer_group_product_edit', { id: product.id }) }}" class="prt-btn prt-btn--primary"><i class="fa fa-pencil"></i> Editar</a>
                 {% endif %}
             </div>
@@ -88,6 +93,16 @@
                 </div>
             {% endif %}
         </div>
+
+        {% if variant_form %}
+            <details id="cg-add-variant" class="prt-card cg-add-variant">
+                <summary class="prt-card__head"><h2 class="prt-card__title"><span class="accent"></span>Añadir variante</h2></summary>
+                <div class="prt-card__body">
+                    <p class="csa-muted" style="margin-top: 0;">Al añadir la primera variante, «{{ product.name }}» pasa a ser un artículo con variantes. Su descripción y sus fotos pasan al artículo y valen para todas.</p>
+                    {% include '_components/cg_variant_form.html.twig' with { variant_form: variant_form } only %}
+                </div>
+            </details>
+        {% endif %}
 
         <div class="prt-tabbar" role="tablist">
             <button type="button" class="prt-tab is-active" data-tab="fotos" role="tab" aria-selected="true">Fotos {% if photos is not empty %}<span class="csa-muted">({{ photos|length }})</span>{% endif %}</button>
@@ -175,6 +190,11 @@
     {% include '_components/cg_gallery_styles.html.twig' %}
     {% include '_components/cg_lightbox_styles.html.twig' %}
     {% include 'partner/_listing_styles.html.twig' %}
+    <style>
+        .cg-add-variant > summary { cursor: pointer; list-style: none; }
+        .cg-add-variant > summary::-webkit-details-marker { display: none; }
+        .cg-add-variant:not([open]) > summary { border-bottom: 0; }
+    </style>
 {% endblock %}
 
 {% block more_js %}

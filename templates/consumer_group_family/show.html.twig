@@ -50,23 +50,8 @@
             {% endif %}
 
             {% if can_edit and variant_form %}
-                {% form_theme variant_form 'form_div_layout.html.twig' %}
                 <h3 class="csa-card__title" style="margin-top: var(--csa-sp-5);">Añadir variante</h3>
-                {{ form_start(variant_form, { attr: { class: 'csa-stack', 'data-csa-dropdowns': '1' } }) }}
-                    <div class="csa-form-grid">
-                        {{ csa.field(variant_form.label, 'Variante', { full: true }) }}
-                        {{ csa.field(variant_form.unit, 'Unidad de venta', { attr: { 'data-csa-no-search': '1' } }) }}
-                        {{ csa.field(variant_form.category, 'Categoría') }}
-                        {{ csa.field(variant_form.photo, 'Foto de esta variante', { full: true, widget_class: 'csa-input' }) }}
-                    </div>
-                    <label class="csa-check" style="display:flex; align-items:flex-start; gap: var(--csa-sp-2);">
-                        {{ form_widget(variant_form.halfUnits) }}
-                        <span>Se puede pedir en medias unidades</span>
-                    </label>
-                    <div>
-                        <button type="submit" class="csa-btn csa-btn--primary csa-btn--sm"><i class="fa fa-plus"></i> Añadir variante</button>
-                    </div>
-                {{ form_end(variant_form) }}
+                {% include '_components/cg_variant_form.html.twig' with { variant_form: variant_form } only %}
             {% endif %}
         </div>
 

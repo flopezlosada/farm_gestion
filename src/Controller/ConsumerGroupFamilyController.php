@@ -2,14 +2,10 @@
 
 namespace App\Controller;
 
-use App\Entity\ConsumerGroupEventLog;
 use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\Image;
-use App\Entity\Producer;
-use App\Form\ConsumerGroupFamilyType;
 use App\Form\ConsumerGroupVariantType;
 use App\Form\ImageType;
-use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
 use App\Service\ConsumerGroup\ConsumerGroupFamilies;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,44 +19,14 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Familias de variantes (camiseta roja / azul, tallas…) del catálogo de un productor.
  *
  * La familia solo agrupa y lleva las fotos comunes; cada variante es un producto
- * normal, que se gestiona desde su propia ficha. Acceso como el resto del catálogo:
+ * normal, que se gestiona desde su propia ficha. La familia nace al añadir la
+ * primera variante a un producto suelto ({@see ConsumerGroupProductController}). Acceso como el resto del catálogo:
  * feature-flag + ROLE_GESTION_GRUPO_CONSUMO, con la escritura exigida por access_control.
  */
 #[IsGranted('FEATURE_GRUPO_CONSUMO')]
 #[IsGranted('ROLE_GESTION_GRUPO_CONSUMO')]
 class ConsumerGroupFamilyController extends AbstractController
 {
-    /**
-     * Alta de una familia, sin variantes. Estas se añaden de una en una desde su ficha:
-     * cada variante es un producto con su etiqueta, su unidad y su foto.
-     */
-    #[Route('/gestion/consumer-group/producers/{id}/families/new', name: 'consumer_group_family_new', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
-    public function new(Request $request, Producer $producer, ConsumerGroupFamilies $families, ConsumerGroupEventRecorder $recorder, EntityManagerInterface $em): Response
-    {
-        $form = $this->createForm(ConsumerGroupFamilyType::class);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $data = $form->getData();
-            $family = $families->create(
-                $producer,
-                (string) $data['name'],
-                $data['description'],
-                $form->get('photos')->getData() ?? [],
-            );
-            $recorder->record(ConsumerGroupEventLog::KIND_PRODUCT_CREATED, null, $this->getUser(), sprintf('Artículo "%s" añadido al catálogo de %s.', $family->getName(), $producer));
-            $em->flush();
-            $this->addFlash('success', 'Artículo creado. Añade ahora sus variantes, una a una.');
-
-            return $this->redirectToRoute('consumer_group_family_show', ['id' => $family->getId()]);
-        }
-
-        return $this->render('consumer_group_family/new.html.twig', [
-            'producer' => $producer,
-            'form'     => $form->createView(),
-        ]);
-    }
-
     /**
      * Ficha de la familia: sus variantes, las fotos comunes y el alta de otra variante.
      */
@@ -73,7 +39,7 @@ class ConsumerGroupFamilyController extends AbstractController
             'family'     => $family,
             'photos'     => $this->photosOf($family, $em),
             'photo_form' => $canEdit ? $this->buildPhotoForm($family)->createView() : null,
-            'variant_form' => $canEdit ? $this->buildVariantForm($family, $families->defaultsFor($family))->createView() : null,
+            'variant_form' => $canEdit ? $this->buildVariantForm($family, $families->defaultsFrom($family->getVariants()->last() ?: null))->createView() : null,
         ]);
     }
 
@@ -104,7 +70,7 @@ class ConsumerGroupFamilyController extends AbstractController
     #[Route('/gestion/consumer-group/families/{id}/variants', name: 'consumer_group_family_add_variant', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function addVariant(Request $request, ConsumerGroupProductFamily $family, ConsumerGroupFamilies $families, EntityManagerInterface $em): Response
     {
-        $form = $this->buildVariantForm($family, $families->defaultsFor($family));
+        $form = $this->buildVariantForm($family, $families->defaultsFrom($family->getVariants()->last() ?: null));
         $form->handleRequest($request);
 
         if (!$form->isSubmitted() || !$form->isValid()) {
