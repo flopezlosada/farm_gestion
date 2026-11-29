@@ -1,0 +1,38 @@
+{#
+ # Fila de un producto en el catálogo del productor.
+ #
+ # Variables:
+ #   - product   ConsumerGroupProduct
+ #   - photos    array  fotos por id de producto (miniatura: así se ve de un vistazo a
+ #               qué producto le falta foto, que es lo que verá la socia)
+ #   - can_edit  bool
+ #   - variant   bool   dentro de la cabecera de su familia: solo se rotula con la
+ #               etiqueta (el nombre de la familia ya está arriba) y sin descripción
+ #               (la de la familia vale para todas)
+ #}
+<tr>
+    <td>
+        <div class="cg-cat-row{{ variant ? ' cg-cat-row--variant' : '' }}">
+            {% set foto = photos[product.id]|default(null) %}
+            {% if foto %}
+                <img class="cg-cat-row__photo" src="{{ asset(foto.webPath) }}" alt="">
+            {% else %}
+                <span class="cg-cat-row__photo cg-cat-row__photo--empty" aria-hidden="true"><i class="fa fa-camera"></i></span>
+            {% endif %}
+            <a href="{{ path('consumer_group_product_show', { id: product.id }) }}" class="cg-cat-row__link">{{ variant and product.variantLabel ? product.variantLabel : product.name }}</a>
+            {%- if not variant and product.description %} <span class="csa-muted">— {{ product.description|striptags|u.truncate(80, '…', false) }}</span>{% endif %}
+        </div>
+    </td>
+    <td class="tight">{{ product.category ? product.category.name : '—' }}</td>
+    <td class="tight">{{ product.unit }}</td>
+    <td class="tight">{{ product.active ? 'Activo' : 'Inactivo' }}</td>
+    <td class="actions">
+        {% if can_edit %}
+            <a href="{{ path('consumer_group_product_edit', { id: product.id }) }}" title="Editar"><i class="fa fa-pencil"></i></a>
+            <form method="post" action="{{ path('consumer_group_product_delete', { id: product.id }) }}" style="display:inline;" onsubmit="return confirm('¿Borrar “{{ product.name }}” del catálogo?')">
+                <input type="hidden" name="_token" value="{{ csrf_token('consumer_group_product_delete_' ~ product.id) }}">
+                <button type="submit" class="prl-btn prl-btn--sm" title="Borrar"><i class="fa fa-trash"></i></button>
+            </form>
+        {% endif %}
+    </td>
+</tr>

@@ -12,6 +12,7 @@ use App\Repository\ProducerRepository;
 use App\Security\MagicLinkMailer;
 use App\Security\ProducerUserProvisioner;
 use App\Service\ConsumerGroup\ConsumerGroupStats;
+use App\Service\ConsumerGroup\FamilyGrouper;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -86,6 +87,7 @@ class ProducerController extends AbstractController
 
         return $this->render('producer/show.html.twig', [
             'producer' => $producer,
+            'catalog_groups' => FamilyGrouper::group($producer->getProducts(), static fn (ConsumerGroupProduct $product): ConsumerGroupProduct => $product),
             'stats' => $stats->forProducer($producer),
             'by_round' => $stats->byRoundForProducer($producer),
             'by_product' => $stats->byProductForProducer($producer),

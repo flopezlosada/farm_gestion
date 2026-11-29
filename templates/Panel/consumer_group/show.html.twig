@@ -101,7 +101,7 @@
                                             </div>
                                         </div>
                                         {% for item in group.entries %}
-                                            {% include 'Panel/consumer_group/_order_line.html.twig' with { item: item, round: round, quantities: quantities, foto: null, variant: true } only %}
+                                            {% include 'Panel/consumer_group/_order_line.html.twig' with { item: item, round: round, quantities: quantities, foto: item.product ? photos[item.product.id]|default(null) : null, variant: true } only %}
                                         {% endfor %}
                                     </div>
                                 {% else %}
