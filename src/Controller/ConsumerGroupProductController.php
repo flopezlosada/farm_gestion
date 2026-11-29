@@ -11,6 +11,9 @@ use App\Form\ConsumerGroupProductType;
 use App\Form\ImageType;
 use App\Repository\ConsumerGroupOrderLineRepository;
 use App\Repository\ConsumerGroupRoundItemRepository;
+use App\Entity\ConsumerGroupCategory;
+use App\Entity\ConsumerGroupUnit;
+use App\Service\ConsumerGroup\ConsumerGroupBulkProducts;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
 use App\Service\ConsumerGroup\ConsumerGroupProductPhotos;
 use App\Service\ConsumerGroup\ConsumerGroupStats;
@@ -71,6 +74,67 @@ class ConsumerGroupProductController extends AbstractController
             'producer'     => $producer,
             'form'         => $form->createView(),
         ]);
+    }
+
+    /**
+     * Alta en lote: se eligen varias fotos y cada una se convierte en una fila
+     * editable (nombre, categoría, unidad) que crea un producto con su foto.
+     */
+    #[Route('/gestion/consumer-group/producers/{id}/products/bulk', name: 'consumer_group_product_bulk', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+    public function bulk(Request $request, Producer $producer, ConsumerGroupBulkProducts $bulk, EntityManagerInterface $em): Response
+    {
+        $tokenId = 'consumer_group_product_bulk_'.$producer->getId();
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid($tokenId, (string) $request->request->get('_token'))) {
+                $this->addFlash('warning', 'Token de seguridad inválido.');
+
+                return $this->redirectToRoute('consumer_group_product_bulk', ['id' => $producer->getId()]);
+            }
+
+            $rows = $this->bulkRows($request);
+            $result = $bulk->create($producer, $rows, $this->getUser());
+
+            if ($result['created'] > 0) {
+                $this->addFlash('success', sprintf('%d %s añadidos al catálogo.', $result['created'], 1 === $result['created'] ? 'producto' : 'productos'));
+            }
+            foreach ($result['errors'] as $row => $message) {
+                $this->addFlash('warning', sprintf('Fila %d no guardada: %s', $row, $message));
+            }
+
+            return $this->redirectToRoute([] === $result['errors'] ? 'consumer_group_producer_show' : 'consumer_group_product_bulk', ['id' => $producer->getId()]);
+        }
+
+        return $this->render('consumer_group_product/bulk.html.twig', [
+            'producer'   => $producer,
+            'categories' => $em->getRepository(ConsumerGroupCategory::class)->findBy(['active' => true], ['sortOrder' => 'ASC', 'name' => 'ASC']),
+            'units'      => $em->getRepository(ConsumerGroupUnit::class)->findBy(['active' => true], ['sortOrder' => 'ASC', 'name' => 'ASC']),
+            'max_rows'   => ConsumerGroupBulkProducts::MAX_ROWS,
+            'token_id'   => $tokenId,
+        ]);
+    }
+
+    /**
+     * Junta los campos de texto (`rows[i][name|category|unit]`) con el fichero de
+     * cada fila (`rows[i][photo]`) en una lista de filas.
+     *
+     * @return list<array{name: mixed, category: mixed, unit: mixed, file: mixed}>
+     */
+    private function bulkRows(Request $request): array
+    {
+        $texts = $request->request->all('rows');
+        $files = $request->files->get('rows') ?? [];
+
+        return array_values(array_map(
+            static fn (array $row, int|string $key): array => [
+                'name'     => $row['name'] ?? '',
+                'category' => $row['category'] ?? null,
+                'unit'     => $row['unit'] ?? null,
+                'file'     => $files[$key]['photo'] ?? null,
+            ],
+            $texts,
+            array_keys($texts),
+        ));
     }
 
     /**

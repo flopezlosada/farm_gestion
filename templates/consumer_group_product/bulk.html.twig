@@ -1,0 +1,88 @@
+{# ============================================================
+ # Alta en lote de productos desde fotos.
+ #   - producer, categories, units, max_rows, token_id
+ # Las filas las construye csa-photo-bulk.js a partir de las fotos elegidas; sin
+ # JS esta pantalla no se puede usar (se avisa y se ofrece el alta una a una).
+ # ============================================================ #}
+{% extends '_layouts/csa_shell.html.twig' %}
+{% import '_macros/csa.html.twig' as csa %}
+
+{% block title %}Añadir varios productos · {{ producer.name }}{% endblock %}
+
+{% block csa_crumbs %}
+    <a href="{{ path('dashboard') }}">Inicio</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('consumer_group_producer_index') }}">Productores</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('consumer_group_producer_show', { id: producer.id }) }}">{{ producer.name }}</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <span class="csa-topbar__crumb-active">Varios productos</span>
+{% endblock %}
+
+{% block csa_main %}
+    {{ csa.page_header('Catálogo', 'Añadir varios productos', producer.name) }}
+
+    <noscript>
+        <p class="csa-muted">Esta pantalla necesita JavaScript. <a href="{{ path('consumer_group_product_new', { id: producer.id }) }}">Añade los productos de uno en uno</a>.</p>
+    </noscript>
+
+    <form method="post" enctype="multipart/form-data" class="csa-form-narrow" data-csa-bulk data-max-rows="{{ max_rows }}">
+        <input type="hidden" name="_token" value="{{ csrf_token(token_id) }}">
+
+        <div class="csa-stack-lg">
+            <section class="csa-bulk-drop" data-csa-bulk-drop>
+                <p class="csa-bulk-drop__title">Elige o arrastra las fotos</p>
+                <p class="csa-field__hint">Una foto por producto, hasta {{ max_rows }} cada vez. Se reducen en tu navegador antes de subirse.</p>
+                <input type="file" accept="image/*" multiple class="csa-input" data-csa-bulk-input>
+            </section>
+
+            <section data-csa-bulk-defaults hidden>
+                <div class="csa-form-grid">
+                    <label class="csa-field">
+                        <span class="csa-field__label">Categoría de todas</span>
+                        <select class="csa-select" data-csa-bulk-all="category">
+                            <option value="">Sin categoría</option>
+                            {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="csa-field">
+                        <span class="csa-field__label">Unidad de todas</span>
+                        <select class="csa-select" data-csa-bulk-all="unit">
+                            <option value="">Elige una unidad…</option>
+                            {% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <p class="csa-field__hint">Cambiarlas aquí las aplica a todas las filas; luego puedes ajustar cada una.</p>
+            </section>
+
+            <div class="csa-bulk-rows" data-csa-bulk-rows aria-live="polite"></div>
+
+            <div class="csa-row-between" style="padding-top: var(--csa-sp-5); border-top: 1px solid var(--csa-rule);">
+                <div></div>
+                <div class="csa-row">
+                    {{ csa.btn('Cancelar', { variant: 'ghost', href: path('consumer_group_producer_show', { id: producer.id }) }) }}
+                    <button type="submit" class="csa-btn csa-btn--primary" data-csa-bulk-submit disabled>Añadir al catálogo</button>
+                </div>
+            </div>
+        </div>
+
+        {# Molde de cada fila: los selects llevan las opciones reales para no pedirlas por JS. #}
+        <template data-csa-bulk-template>
+            <div class="csa-bulk-row">
+                <figure class="csa-photo-preview"><img alt=""></figure>
+                <input type="text" class="csa-input csa-bulk-row__name" data-field="name" maxlength="180" required placeholder="Nombre del producto" aria-label="Nombre del producto">
+                <select class="csa-select" data-field="category" aria-label="Categoría">
+                    <option value="">Sin categoría</option>
+                    {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                </select>
+                <select class="csa-select" data-field="unit" required aria-label="Unidad de venta">
+                    <option value="">Unidad…</option>
+                    {% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+                </select>
+                <input type="file" class="csa-bulk-row__file" data-field="photo" hidden tabindex="-1">
+                <button type="button" class="csa-photo-preview__remove csa-bulk-row__remove" data-csa-bulk-remove aria-label="Quitar fila">✕</button>
+            </div>
+        </template>
+    </form>
+{% endblock %}
