@@ -3,6 +3,7 @@
 namespace App\Service\ConsumerGroup;
 
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\ConsumerGroupRound;
 use App\Entity\Image;
 use App\Repository\ImageRepository;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * Es la que sale grande en el correo de «pedido abierto». Se elige entre las
  * fotos de los productos del pedido o se sube una propia
  * ({@see ConsumerGroupRound::OBJECT_CLASS}). Si no se ha elegido ninguna, se
- * usa la primera foto de los productos, en el orden en que se listan: así un
+ * usa la primera foto de los productos (o de su familia de variantes), en el orden en que se listan: así un
  * pedido con fotos siempre tiene portada sin que nadie tenga que decidirlo.
  */
 class ConsumerGroupRoundCover
@@ -38,11 +39,16 @@ class ConsumerGroupRoundCover
             return $round->getCoverImage();
         }
 
-        $productIds = $this->productIds($round);
+        $products = $this->products($round);
+        $productIds = array_keys($products);
         $photos = $this->images()->findOneForObjects(ConsumerGroupProduct::OBJECT_CLASS, $productIds);
-        foreach ($productIds as $id) {
-            if (isset($photos[$id])) {
-                return $photos[$id];
+        $familyPhotos = $this->images()->findAllForObjects(ConsumerGroupProductFamily::OBJECT_CLASS, $this->familyIds($products));
+        foreach ($products as $id => $product) {
+            // La foto del propio producto y, si no tiene, la de su familia de
+            // variantes: un producto «camiseta, talla M» muestra la de la camiseta.
+            $photo = $photos[$id] ?? ($familyPhotos[$product->getFamily()?->getId()][0] ?? null);
+            if (null !== $photo) {
+                return $photo;
             }
         }
 
@@ -51,7 +57,7 @@ class ConsumerGroupRoundCover
 
     /**
      * Las fotos entre las que se puede elegir portada: las propias del pedido y
-     * todas las de sus productos, más la portada ya elegida aunque ya no esté en
+     * todas las de sus productos (y las de sus familias de variantes), más la portada ya elegida aunque ya no esté en
      * ninguno de los dos grupos (si no, guardar el formulario la borraría).
      *
      * @param ConsumerGroupRound $round el pedido (ya guardado)
@@ -60,13 +66,17 @@ class ConsumerGroupRoundCover
      */
     public function candidates(ConsumerGroupRound $round): array
     {
-        $productIds = $this->productIds($round);
-        $byProduct = $this->images()->findAllForObjects(ConsumerGroupProduct::OBJECT_CLASS, $productIds);
+        $products = $this->products($round);
+        $byProduct = $this->images()->findAllForObjects(ConsumerGroupProduct::OBJECT_CLASS, array_keys($products));
+        $byFamily = $this->images()->findAllForObjects(ConsumerGroupProductFamily::OBJECT_CLASS, $this->familyIds($products));
         $own = $this->images()->findAllForObjects(ConsumerGroupRound::OBJECT_CLASS, [(int) $round->getId()])[(int) $round->getId()] ?? [];
 
         $candidates = $own;
-        foreach ($productIds as $id) {
+        foreach ($products as $id => $product) {
             foreach ($byProduct[$id] ?? [] as $image) {
+                $candidates[] = $image;
+            }
+            foreach ($byFamily[$product->getFamily()?->getId()] ?? [] as $image) {
                 $candidates[] = $image;
             }
         }
@@ -117,15 +127,35 @@ class ConsumerGroupRoundCover
     }
 
     /**
-     * Ids de los productos del pedido, en el orden en que se listan.
+     * Productos del pedido por id, en el orden en que se listan.
+     *
+     * @return array<int, ConsumerGroupProduct>
+     */
+    private function products(ConsumerGroupRound $round): array
+    {
+        $products = [];
+        foreach ($round->getItems() as $item) {
+            $product = $item->getProduct();
+            if (null !== $product?->getId()) {
+                $products[$product->getId()] ??= $product;
+            }
+        }
+
+        return $products;
+    }
+
+    /**
+     * Ids de las familias de variantes de esos productos, sin repetir.
+     *
+     * @param array<int, ConsumerGroupProduct> $products
      *
      * @return list<int>
      */
-    private function productIds(ConsumerGroupRound $round): array
+    private function familyIds(array $products): array
     {
         $ids = [];
-        foreach ($round->getItems() as $item) {
-            $id = $item->getProduct()?->getId();
+        foreach ($products as $product) {
+            $id = $product->getFamily()?->getId();
             if (null !== $id) {
                 $ids[$id] = $id;
             }

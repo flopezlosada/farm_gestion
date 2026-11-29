@@ -3,6 +3,7 @@
 namespace App\Tests\Service\ConsumerGroup;
 
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\ConsumerGroupRound;
 use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\Image;
@@ -40,6 +41,7 @@ class ConsumerGroupRoundCoverTest extends TestCase
         $second = $this->image(12, 'b.jpg');
         $repository = $this->createMock(ImageRepository::class);
         $repository->method('findOneForObjects')->willReturn([9 => $second, 8 => $first]);
+        $repository->method('findAllForObjects')->willReturn([]);
 
         $cover = $this->service($repository)->cover($this->round(5, [$this->product(7), $this->product(8), $this->product(9)]));
 
@@ -53,8 +55,28 @@ class ConsumerGroupRoundCoverTest extends TestCase
     {
         $repository = $this->createMock(ImageRepository::class);
         $repository->method('findOneForObjects')->willReturn([]);
+        $repository->method('findAllForObjects')->willReturn([]);
 
         self::assertNull($this->service($repository)->cover($this->round(5, [$this->product(7)])));
+    }
+
+    /**
+     * Un producto sin foto propia muestra la de su familia de variantes, y la
+     * propia gana cuando existe.
+     */
+    public function testUnaVarianteSinFotoUsaLaDeSuFamilia(): void
+    {
+        $family = $this->family(3);
+        $familyPhoto = $this->image(30, 'familia.jpg');
+        $repository = $this->createMock(ImageRepository::class);
+        $repository->method('findOneForObjects')->willReturn([]);
+        $repository->method('findAllForObjects')->willReturnCallback(
+            static fn (string $class): array => ConsumerGroupProductFamily::OBJECT_CLASS === $class ? [3 => [$familyPhoto]] : []
+        );
+
+        $cover = $this->service($repository)->cover($this->round(5, [$this->product(7)->setFamily($family)]));
+
+        self::assertSame($familyPhoto, $cover);
     }
 
     /**
@@ -72,7 +94,11 @@ class ConsumerGroupRoundCoverTest extends TestCase
 
         $repository = $this->createMock(ImageRepository::class);
         $repository->method('findAllForObjects')->willReturnCallback(
-            static fn (string $class): array => ConsumerGroupProduct::OBJECT_CLASS === $class ? [7 => [$a1, $a2, $own]] : [5 => [$own]]
+            static fn (string $class): array => match ($class) {
+                ConsumerGroupProduct::OBJECT_CLASS => [7 => [$a1, $a2, $own]],
+                ConsumerGroupRound::OBJECT_CLASS => [5 => [$own]],
+                default => [],
+            }
         );
 
         $candidates = $this->service($repository)->candidates($round);
@@ -149,6 +175,14 @@ class ConsumerGroupRoundCoverTest extends TestCase
         (new \ReflectionProperty(ConsumerGroupProduct::class, 'id'))->setValue($product, $id);
 
         return $product;
+    }
+
+    private function family(int $id): ConsumerGroupProductFamily
+    {
+        $family = new ConsumerGroupProductFamily();
+        (new \ReflectionProperty(ConsumerGroupProductFamily::class, 'id'))->setValue($family, $id);
+
+        return $family;
     }
 
     private function image(int $id, string $file): Image
