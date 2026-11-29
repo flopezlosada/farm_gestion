@@ -41,11 +41,11 @@
                 {% endblock %}
             {% endembed %}
 
-            {% embed '_components/csa_form_section.html.twig' with { num: '2', title: 'Variantes', subtitle: 'Cada combinación de opciones será un producto que se pide por separado.' } %}
+            {% embed '_components/csa_form_section.html.twig' with { num: '2', title: 'Variantes', subtitle: 'Cada variante es un producto que se pide por separado.' } %}
                 {% block body %}
                     {% import '_macros/csa.html.twig' as csa %}
-                    {{ csa.field(form.options, 'Opciones', { full: true, widget_class: 'csa-textarea' }) }}
-                    <p class="csa-field__hint">{{ form.options.vars.help }} Ejemplo: «Color: roja, azul» y «Talla: S, M, L» dan 6 variantes.</p>
+                    {{ csa.field(form.firstVariant, 'Primera variante', { full: true }) }}
+                    <p class="csa-field__hint">{{ form.firstVariant.vars.help }}</p>
                 {% endblock %}
             {% endembed %}
 
@@ -61,7 +61,7 @@
                 <div></div>
                 <div class="csa-row">
                     {{ csa.btn('Cancelar', { variant: 'ghost', href: path('consumer_group_producer_show', { id: producer.id }) }) }}
-                    <button type="submit" class="csa-btn csa-btn--primary">Crear artículo y variantes</button>
+                    <button type="submit" class="csa-btn csa-btn--primary">Crear artículo</button>
                 </div>
             </div>
         </div>

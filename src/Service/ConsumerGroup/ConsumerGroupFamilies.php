@@ -26,10 +26,11 @@ class ConsumerGroupFamilies
     }
 
     /**
-     * Crea la familia con una variante por etiqueta y le cuelga las fotos.
+     * Crea la familia con su primera variante y le cuelga las fotos. La variante da a
+     * la familia la categoría, la unidad y las medias unidades que heredarán las que
+     * se añadan después ({@see self::addVariant()}).
      *
-     * @param list<string> $labels etiquetas de las variantes ({@see VariantLabels})
-     * @param File[]       $files  fotos de la familia ya validadas
+     * @param File[] $files fotos de la familia ya validadas
      */
     public function create(
         Producer $producer,
@@ -38,7 +39,7 @@ class ConsumerGroupFamilies
         ?ConsumerGroupCategory $category,
         ConsumerGroupUnit $unit,
         bool $halfUnits,
-        array $labels,
+        string $firstLabel,
         array $files,
     ): ConsumerGroupProductFamily {
         $family = (new ConsumerGroupProductFamily())
@@ -46,18 +47,15 @@ class ConsumerGroupFamilies
             ->setName($name)
             ->setDescription($description);
 
-        $this->em->wrapInTransaction(function () use ($family, $producer, $category, $unit, $halfUnits, $labels, $files): void {
+        $this->em->wrapInTransaction(function () use ($family, $producer, $category, $unit, $halfUnits, $firstLabel, $files): void {
             $this->em->persist($family);
-            $position = $producer->getProducts()->count();
-            foreach ($labels as $label) {
-                $variant = (new ConsumerGroupProduct())
-                    ->setCategory($category)
-                    ->setUnit($unit)
-                    ->setHalfUnits($halfUnits)
-                    ->setSortOrder($position++);
-                $family->addVariant($variant, $label);
-                $this->em->persist($variant);
-            }
+            $variant = (new ConsumerGroupProduct())
+                ->setCategory($category)
+                ->setUnit($unit)
+                ->setHalfUnits($halfUnits)
+                ->setSortOrder($producer->getProducts()->count());
+            $family->addVariant($variant, trim($firstLabel));
+            $this->em->persist($variant);
             $this->em->flush();
             $this->attachPhotos($family, $files);
             $this->em->flush();
