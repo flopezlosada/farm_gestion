@@ -5,7 +5,9 @@ namespace App\Controller;
 use App\Entity\ConsumerGroupEventLog;
 use App\Entity\ConsumerGroupOrder;
 use App\Entity\ConsumerGroupProduct;
+use App\Entity\ConsumerGroupProductFamily;
 use App\Entity\ConsumerGroupRound;
+use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\Image;
 use App\Entity\Partner;
 use App\Repository\ConsumerGroupOrderRepository;
@@ -13,6 +15,7 @@ use App\Repository\ConsumerGroupRoundRepository;
 use App\Security\MemberVoter;
 use App\Service\AppSettings;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
+use App\Service\ConsumerGroup\FamilyGrouper;
 use App\Service\ConsumerGroup\MinimumAutoConfirmer;
 use App\Service\ConsumerGroup\OrderEditor;
 use App\Service\ConsumerGroup\PartnerConsumerGroupOrders;
@@ -112,9 +115,17 @@ class PanelConsumerGroupController extends AbstractController
         $photos = $em->getRepository(Image::class)
             ->findOneForObjects(ConsumerGroupProduct::OBJECT_CLASS, $productIds);
 
+        // Fotos de las familias de variantes, también en una consulta.
+        $itemGroups = FamilyGrouper::group($round->getItems(), static fn (ConsumerGroupRoundItem $item): ?ConsumerGroupProduct => $item->getProduct());
+        $familyIds = array_values(array_filter(array_map(static fn (array $g): ?int => $g['family']?->getId(), $itemGroups)));
+        $familyPhotos = $em->getRepository(Image::class)
+            ->findAllForObjects(ConsumerGroupProductFamily::OBJECT_CLASS, $familyIds);
+
         return $this->render('Panel/consumer_group/show.html.twig', [
             'family'     => self::relativesOf($partner),
             'photos'     => $photos,
+            'item_groups'   => $itemGroups,
+            'family_photos' => $familyPhotos,
             'round'      => $round,
             'order'      => $order,
             'quantities' => $quantities,

@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\ConsumerGroupEventLog;
 use App\Entity\ConsumerGroupOrder;
 use App\Entity\ConsumerGroupPaymentMethod;
+use App\Entity\ConsumerGroupProduct;
 use App\Entity\ConsumerGroupRound;
 use App\Entity\ConsumerGroupRoundItem;
 use App\Entity\MarkupType;
@@ -20,6 +21,7 @@ use App\Repository\ConsumerGroupRoundRepository;
 use App\Repository\PartnerRepository;
 use App\Service\ConsumerGroup\ConsumerGroupAnnouncer;
 use App\Service\ConsumerGroup\ConsumerGroupEventRecorder;
+use App\Service\ConsumerGroup\FamilyGrouper;
 use App\Service\ConsumerGroup\ConsumerGroupNotifier;
 use App\Service\ConsumerGroup\ConsumerGroupRoundCover;
 use App\Service\ConsumerGroup\InvalidRoundTransition;
@@ -399,6 +401,7 @@ class ConsumerGroupController extends AbstractController
                 return $this->render('consumer_group/items.html.twig', [
                     'round'                => $round,
                     'catalog'              => array_values($catalog),
+                    'catalog_groups'       => FamilyGrouper::group($catalog, static fn (ConsumerGroupProduct $p): ConsumerGroupProduct => $p),
                     'current_price'        => $submittedPrice,
                     'included'             => $included,
                     'removals_with_orders' => $removalsWithOrders,
@@ -503,6 +506,7 @@ class ConsumerGroupController extends AbstractController
         return $this->render('consumer_group/items.html.twig', [
             'round'              => $round,
             'catalog'            => array_values($catalog),
+            'catalog_groups'     => FamilyGrouper::group($catalog, static fn (ConsumerGroupProduct $p): ConsumerGroupProduct => $p),
             'current_price'      => $currentPrice,
             'included'           => $included,
             'locked_product_ids' => $lockedProductIds,
