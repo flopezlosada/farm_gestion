@@ -37,7 +37,7 @@
     {{ form_start(photo_form) }}
         <div class="csa-row" style="align-items: flex-end; gap: var(--csa-sp-4); flex-wrap: wrap;">
             <div>{{ csa.field(photo_form.file, 'Imagen', { widget_class: 'csa-input' }) }}</div>
-            <div style="flex: 1; min-width: 200px; max-width: 320px;">{{ csa.field(photo_form.title, 'Título', { widget_class: 'csa-input' }) }}</div>
+            <div style="flex: 1; min-width: 200px; max-width: 320px;">{{ csa.field(photo_form.title, 'Título (opcional)', { widget_class: 'csa-input' }) }}</div>
             <button type="submit" class="csa-btn csa-btn--secondary csa-btn--sm"><i class="fa fa-upload"></i> Añadir foto</button>
         </div>
     {{ form_end(photo_form) }}
