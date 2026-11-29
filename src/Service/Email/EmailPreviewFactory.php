@@ -158,7 +158,10 @@ class EmailPreviewFactory
                 continue;
             }
             $dataUri = sprintf('data:%s/%s;base64,%s', $part->getMediaType(), $part->getMediaSubtype(), base64_encode($part->getBody()));
-            $html = str_replace('cid:' . $part->getFilename(), $dataUri, $html);
+            // Dos formas de referenciar una imagen incrustada: por su content-id
+            // (el logo, vía `email.image()`) y por su nombre de fichero (las
+            // fotos, que Symfony empareja al enviar).
+            $html = str_replace(['cid:' . $part->getContentId(), 'cid:' . $part->getFilename()], $dataUri, $html);
         }
 
         return $html;
