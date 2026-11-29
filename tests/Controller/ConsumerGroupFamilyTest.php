@@ -110,6 +110,9 @@ class ConsumerGroupFamilyTest extends AbstractAuthenticatedTest
             $em->persist($entity);
         }
         $em->flush();
+        // Sin esto el productor conserva en memoria solo el producto que se le añadió a mano,
+        // y la página no vería las variantes que nacieron de la familia.
+        $em->clear();
 
         $crawler = $client->request('GET', '/gestion/consumer-group/producers/' . $producer->getId());
 
