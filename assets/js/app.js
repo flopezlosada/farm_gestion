@@ -77,3 +77,4 @@ require('./vol-calendar-socix.js');
 // originales. Ver assets/js/csa-photo-reduce.js y csa-photo-picker.js.
 require('./csa-photo-reduce.js');
 require('./csa-photo-picker.js');
+require('./csa-photo-bulk.js');
