@@ -31,7 +31,7 @@ class ConsumerGroupProductBulkTest extends AbstractAuthenticatedTest
             '_token' => $token,
             'rows'   => [
                 3 => ['name' => 'Tomates cherry', 'category' => (string) $category->getId(), 'unit' => (string) $unit->getId()],
-                7 => ['name' => 'Miel', 'category' => '', 'unit' => (string) $unit->getId()],
+                7 => ['name' => 'Miel de lote', 'category' => '', 'unit' => (string) $unit->getId()],
             ],
         ], [
             'rows' => [
@@ -44,12 +44,12 @@ class ConsumerGroupProductBulkTest extends AbstractAuthenticatedTest
         $em = self::getContainer()->get('doctrine')->getManager();
         $em->clear();
         $tomates = $em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Tomates cherry']);
-        $miel = $em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Miel']);
+        $miel = $em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Miel de lote']);
         self::assertSame($category->getId(), $tomates->getCategory()->getId());
         self::assertNull($miel->getCategory(), 'categoría vacía = sin categoría');
         $photos = $em->getRepository(Image::class)->findForObject(ConsumerGroupProduct::OBJECT_CLASS, $miel->getId());
         self::assertCount(1, $photos, 'cada foto cuelga de SU fila aunque los índices no sean correlativos');
-        self::assertSame('Miel', $photos[0]->getTitle());
+        self::assertSame('Miel de lote', $photos[0]->getTitle());
     }
 
     public function testFilaSinNombreNoSeGuardaPeroLasValidasSi(): void
@@ -65,7 +65,7 @@ class ConsumerGroupProductBulkTest extends AbstractAuthenticatedTest
             '_token' => $token,
             'rows'   => [
                 0 => ['name' => '  ', 'category' => '', 'unit' => (string) $unit->getId()],
-                1 => ['name' => 'Queso', 'unit' => (string) $unit->getId()],
+                1 => ['name' => 'Queso de lote', 'unit' => (string) $unit->getId()],
                 2 => ['name' => 'Sin unidad', 'category' => '', 'unit' => ''],
             ],
         ]);
@@ -73,7 +73,7 @@ class ConsumerGroupProductBulkTest extends AbstractAuthenticatedTest
         self::assertResponseRedirects($url, null, 'con errores se vuelve a la pantalla de lote');
         $em = self::getContainer()->get('doctrine')->getManager();
         $em->clear();
-        self::assertNotNull($em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Queso']), 'la fila sin foto también vale');
+        self::assertNotNull($em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Queso de lote']), 'la fila sin foto también vale');
         self::assertNull($em->getRepository(ConsumerGroupProduct::class)->findOneBy(['name' => 'Sin unidad']));
     }
 
