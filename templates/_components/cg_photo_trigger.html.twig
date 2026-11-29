@@ -1,0 +1,19 @@
+{# ============================================================
+ # Foto de producto del grupo de consumo que se abre en el visor grande.
+ # Única forma de pintar una foto «ampliable»: miniatura ligera para la
+ # pantalla y versión grande (no el original) para el visor.
+ #   - photo    Image
+ #   - caption  string  pie del visor y texto alternativo
+ #   - class    string  clase CSS de la <img> (opcional)
+ #   - thumb    string  filtro Liip de la miniatura (opcional, cg_photo_thumb)
+ # El que llame envuelve las fotos en un contenedor con data-cg-lightbox-gallery,
+ # incluye _components/cg_lightbox_styles.html.twig en more_css y
+ # _components/cg_lightbox.html.twig en more_js.
+ # ============================================================ #}
+{% set photo_url = asset(photo.webPath) %}
+<img class="{{ class|default('') }}"
+     src="{{ photo_url|imagine_filter(thumb|default('cg_photo_thumb')) }}"
+     alt="{{ caption }}" loading="lazy" decoding="async"
+     data-cg-lightbox-trigger
+     data-full="{{ photo_url|imagine_filter('cg_photo_large') }}"
+     data-caption="{{ caption }}">

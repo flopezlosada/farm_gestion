@@ -3,7 +3,11 @@
  # incluya _components/cg_product_gallery.html.twig. Un solo overlay para
  # toda la página, aunque haya varias galerías — no cuesta nada más y evita
  # duplicar el markup. Incluye también cg_lightbox_styles.html.twig en el
- # more_css del que llame.
+ # more_css del que llame. Las fotos se pintan con cg_photo_trigger.html.twig.
+ #
+ # En el móvil: deslizar cambia de foto, pellizcar o doble toque amplía, y el
+ # botón «atrás» (Android) cierra el visor SIN salir de la página: si saliera,
+ # la socia perdería las cantidades que ya había escrito en el pedido.
  # ============================================================ #}
 <div class="cg-lightbox" data-cg-lightbox hidden>
     <button type="button" class="cg-lightbox__close" data-cg-lightbox-close aria-label="Cerrar">&times;</button>
@@ -20,14 +24,60 @@
 
     var imgEl = box.querySelector('[data-cg-lightbox-img]');
     var captionEl = box.querySelector('[data-cg-lightbox-caption]');
+    var prevBtn = box.querySelector('[data-cg-lightbox-prev]');
+    var nextBtn = box.querySelector('[data-cg-lightbox-next]');
+    var HISTORY_KEY = 'cgLightbox';
+    var MAX_SCALE = 5;
+    var DOUBLE_TAP_SCALE = 2.5;
+    var SWIPE_MIN_PX = 50;
+
     var items = [];
     var index = 0;
+    var scale = 1, tx = 0, ty = 0;
+    var pinch = null;   // {dist, scale}: dos dedos en pantalla
+    var drag = null;    // {x, y, tx, ty, t}: un dedo en pantalla
+    var lastTapAt = 0;
+
+    function applyTransform() {
+        imgEl.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
+    }
+
+    function resetZoom() {
+        scale = 1; tx = 0; ty = 0;
+        applyTransform();
+    }
+
+    /** Evita arrastrar la foto ampliada más allá de sus bordes. */
+    function clampPan() {
+        var maxX = (scale - 1) * imgEl.offsetWidth / 2;
+        var maxY = (scale - 1) * imgEl.offsetHeight / 2;
+        tx = Math.max(-maxX, Math.min(maxX, tx));
+        ty = Math.max(-maxY, Math.min(maxY, ty));
+    }
+
+    function preload(i) {
+        var el = items[(i + items.length) % items.length];
+        if (el) { new Image().src = el.getAttribute('data-full'); }
+    }
 
     function show(i) {
         if (!items.length) { return; }
         index = (i + items.length) % items.length;
+        resetZoom();
         imgEl.src = items[index].getAttribute('data-full');
-        captionEl.textContent = items[index].getAttribute('data-caption') || '';
+        var caption = items[index].getAttribute('data-caption') || '';
+        captionEl.textContent = items.length > 1 ? caption + ' (' + (index + 1) + '/' + items.length + ')' : caption;
+        prevBtn.hidden = nextBtn.hidden = items.length < 2;
+        if (items.length > 1) { preload(index + 1); preload(index - 1); }
+    }
+
+    function isOpen() { return !box.hidden; }
+
+    function hide() {
+        box.hidden = true;
+        document.body.style.overflow = '';
+        pinch = drag = null;
+        resetZoom();
     }
 
     function open(gallery, trigger) {
@@ -35,16 +85,30 @@
         show(items.indexOf(trigger));
         box.hidden = false;
         document.body.style.overflow = 'hidden';
+        // Una entrada de historial propia: el «atrás» del móvil la consume y
+        // cierra el visor en vez de salir de la página.
+        try {
+            var state = {};
+            state[HISTORY_KEY] = true;
+            history.pushState(state, '');
+        } catch (e) { /* sin historial: el visor se cierra solo con sus botones */ }
     }
 
     function close() {
-        box.hidden = true;
-        document.body.style.overflow = '';
+        if (!isOpen()) { return; }
+        if (history.state && history.state[HISTORY_KEY]) {
+            history.back(); // popstate lo oculta
+        } else {
+            hide();
+        }
     }
 
+    window.addEventListener('popstate', function () {
+        if (isOpen()) { hide(); }
+    });
+
     // Delegado en el documento: no hace falta enganchar cada foto una a una,
-    // y las galerías cargadas más tarde (subida de una foto nueva sin recargar,
-    // si algún día hay AJAX) funcionan igual sin volver a inicializar nada.
+    // y las galerías cargadas más tarde funcionan igual sin volver a inicializar nada.
     document.addEventListener('click', function (e) {
         var trigger = e.target.closest('[data-cg-lightbox-trigger]');
         if (trigger) {
@@ -54,8 +118,8 @@
     });
 
     box.querySelector('[data-cg-lightbox-close]').addEventListener('click', close);
-    box.querySelector('[data-cg-lightbox-prev]').addEventListener('click', function () { show(index - 1); });
-    box.querySelector('[data-cg-lightbox-next]').addEventListener('click', function () { show(index + 1); });
+    prevBtn.addEventListener('click', function () { show(index - 1); });
+    nextBtn.addEventListener('click', function () { show(index + 1); });
 
     // Click en el fondo cierra; click en la foto o en las flechas, no.
     box.addEventListener('click', function (e) {
@@ -63,10 +127,80 @@
     });
 
     document.addEventListener('keydown', function (e) {
-        if (box.hidden) { return; }
+        if (!isOpen()) { return; }
         if (e.key === 'Escape') { close(); }
         if (e.key === 'ArrowLeft') { show(index - 1); }
         if (e.key === 'ArrowRight') { show(index + 1); }
     });
+
+    function distance(touches) {
+        return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    }
+
+    box.addEventListener('touchstart', function (e) {
+        if (e.target.closest('button')) { return; }
+        if (e.touches.length === 2) {
+            pinch = { dist: distance(e.touches), scale: scale };
+            drag = null;
+        } else if (e.touches.length === 1 && !pinch) {
+            drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, tx: tx, ty: ty, moved: false };
+        }
+    }, { passive: true });
+
+    box.addEventListener('touchmove', function (e) {
+        if (pinch && e.touches.length === 2) {
+            scale = Math.max(1, Math.min(MAX_SCALE, pinch.scale * distance(e.touches) / pinch.dist));
+            clampPan();
+            applyTransform();
+            e.preventDefault();
+        } else if (drag && e.touches.length === 1) {
+            var dx = e.touches[0].clientX - drag.x;
+            var dy = e.touches[0].clientY - drag.y;
+            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) { drag.moved = true; }
+            if (scale > 1) {
+                tx = drag.tx + dx; ty = drag.ty + dy;
+                clampPan();
+                applyTransform();
+                e.preventDefault();
+            }
+        }
+    }, { passive: false });
+
+    box.addEventListener('touchend', function (e) {
+        if (pinch) {
+            if (e.touches.length < 2) {
+                pinch = null;
+                if (scale < 1.05) { resetZoom(); }
+            }
+            drag = null;
+            return;
+        }
+        if (!drag || e.touches.length > 0) { return; }
+        var t = e.changedTouches[0];
+        var dx = t.clientX - drag.x;
+        var dy = t.clientY - drag.y;
+        var wasDrag = drag;
+        drag = null;
+
+        if (wasDrag.moved) {
+            // Deslizar de lado cambia de foto, salvo que esté ampliada (ahí el dedo la mueve).
+            if (scale === 1 && Math.abs(dx) > SWIPE_MIN_PX && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+                show(index + (dx < 0 ? 1 : -1));
+            }
+            return;
+        }
+        // Doble toque sobre la foto: alterna entre tamaño ajustado y ampliado.
+        if (e.target === imgEl) {
+            var now = Date.now();
+            if (now - lastTapAt < 300) {
+                scale = scale > 1 ? 1 : DOUBLE_TAP_SCALE;
+                tx = ty = 0;
+                applyTransform();
+                lastTapAt = 0;
+            } else {
+                lastTapAt = now;
+            }
+        }
+    }, { passive: true });
 })();
 </script>

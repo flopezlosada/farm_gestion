@@ -72,3 +72,32 @@ liip_imagine:
         strip: ~
         thumbnail: { allow_upscale: true, size: [120, 120], mode: outbound }
         background: { color: '#ffffff' }
+
+    # Fotos de producto del grupo de consumo en pantalla (panel de la socia y
+    # galería de gestión). Las fotos subidas pesan varios MB: mostrarlas tal cual
+    # en un cuadrito de 56 px gasta datos en el móvil para nada.
+    # Miniatura: 112 px = 56 px a doble densidad.
+    cg_photo_thumb:
+      format: jpeg
+      quality: 80
+      filters:
+        strip: ~
+        thumbnail: { allow_upscale: false, size: [112, 112], mode: outbound }
+        background: { color: '#ffffff' }
+    # Tarjeta de la galería de un producto (celdas de unos 120-240 px).
+    cg_photo_card:
+      format: jpeg
+      quality: 80
+      filters:
+        strip: ~
+        thumbnail: { allow_upscale: false, size: [360, 300], mode: outbound }
+        background: { color: '#ffffff' }
+    # Visor a pantalla completa: 1600 px da nitidez al ampliar con dos dedos sin
+    # servir el original. `inset` conserva la proporción; no se amplía lo pequeño.
+    cg_photo_large:
+      format: jpeg
+      quality: 82
+      filters:
+        strip: ~
+        thumbnail: { allow_upscale: false, size: [1600, 1600], mode: inset }
+        background: { color: '#ffffff' }
