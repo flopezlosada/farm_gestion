@@ -102,6 +102,13 @@ class AppSettings
      */
     public const EMAIL_ACCOUNTING_WATCH = 'email.accounting_watch';
 
+    /**
+     * Correo a quien gestiona el personal cuando un trabajador pide o registra una
+     * ausencia, además de la bandeja y el móvil. Se lee al enviar, no en un `requires`:
+     * apagado el correo, la bandeja y el móvil tienen que seguir avisando.
+     */
+    public const EMAIL_STAFF_ABSENCE_REQUESTED = 'email.staff_absence_requested';
+
     /** Envío del listado de reparto en PDF al cerrarse el plazo de cada nodo (app:send-delivery-sheets). */
     public const EMAIL_DELIVERY_SHEET = 'email.delivery_sheet';
 
@@ -1042,6 +1049,12 @@ class AppSettings
             'group' => 'Emails internos',
             'label' => 'Avisos de la contabilidad por correo',
             'help' => 'La vigilancia de la contabilidad manda también por correo lo que avisa al móvil: lo urgente (notificación oficial, plazo de la gestoría, remesa que no ha entrado) y el resumen semanal. Va a quien tenga el permiso de escribir en contabilidad. Apagado, los avisos siguen llegando al móvil y a la bandeja.',
+            'default' => true,
+        ],
+        self::EMAIL_STAFF_ABSENCE_REQUESTED => [
+            'group' => 'Emails internos',
+            'label' => 'Avisar por correo de las ausencias que pide el personal',
+            'help' => 'Cuando un trabajador pide vacaciones, o registra un permiso o una baja, escribe a todas las cuentas con permiso de escritura de personal (administración incluida), menos al propio trabajador. Apagado, el aviso sigue llegando a la bandeja y, a quien lleva el personal, al móvil.',
             'default' => true,
         ],
         self::EMAIL_DELIVERY_SHEET => [

@@ -147,7 +147,7 @@ class StaffAudience
      * @param list<User> $users Las cuentas.
      * @return list<string>
      */
-    private static function emailsOf(array $users): array
+    public static function emailsOf(array $users): array
     {
         $emails = [];
 
