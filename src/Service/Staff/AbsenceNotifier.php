@@ -5,10 +5,16 @@ namespace App\Service\Staff;
 use App\Entity\Absence;
 use App\Entity\Notification;
 use App\Entity\User;
+use App\Service\AppSettings;
 use App\Service\Notification\NotificationInbox;
 use App\Service\Notification\NotificationLink;
 use App\Service\Notification\StaffAudience;
 use App\Service\Push\PushSender;
+use Psr\Log\LoggerInterface;
+use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Avisos de las ausencias de un trabajador: quien gestiona el personal se entera
@@ -17,8 +23,9 @@ use App\Service\Push\PushSender;
  * Antes no avisaba nadie: el trabajador pedía vacaciones con un «te avisaremos»
  * que nunca llegaba, y quien aprueba sólo se enteraba si abría la ficha.
  *
- * A QUIEN GESTIONA, BANDEJA A TODOS Y PUSH SÓLO A LOS RESPONSABLES. La bandeja
- * le llega a quien puede decidir, admins incluidos por jerarquía. El push no: a
+ * A QUIEN GESTIONA, BANDEJA Y CORREO A TODOS Y PUSH SÓLO A LOS RESPONSABLES. La
+ * bandeja y el correo le llegan a quien puede decidir, admins incluidos por
+ * jerarquía: el correo es lo único que se ve sin entrar en la app. El push no: a
  * cada admin por cada día de permiso sería ruido, así que va a quien tiene el
  * permiso de personal sin ser admin ({@see StaffAudience::responsiblesFor()}).
  * Si no hay ningún responsable, nadie recibe push; queda la bandeja.
@@ -36,6 +43,10 @@ class AbsenceNotifier
         private readonly NotificationInbox $inbox,
         private readonly PushSender $push,
         private readonly NotificationLink $link,
+        private readonly MailerInterface $mailer,
+        private readonly AppSettings $settings,
+        private readonly UrlGeneratorInterface $urls,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -67,12 +78,10 @@ class AbsenceNotifier
             : sprintf('%s ha registrado: %s', $worker->getName(), mb_strtolower($this->label($absence)));
         $body = $this->range($absence) . ($pending ? ' Falta aprobarlas o rechazarlas en su ficha.' : ' Ya consta en su registro.');
 
-        $delivered = $this->inbox->deliver(
-            array_values(array_filter($this->staff->withRole(self::ROLE_STAFF), $notOwn)),
-            Notification::KIND_STAFF_ABSENCE_REQUESTED,
-            $title,
-            $body,
-        );
+        $audience = array_values(array_filter($this->staff->withRole(self::ROLE_STAFF), $notOwn));
+
+        $delivered = $this->inbox->deliver($audience, Notification::KIND_STAFF_ABSENCE_REQUESTED, $title, $body);
+        $this->email($audience, $absence, $title, $body);
 
         $responsibles = array_values(array_filter($this->staff->responsiblesFor(self::ROLE_STAFF), $notOwn));
         if ([] !== $responsibles) {
@@ -86,6 +95,55 @@ class AbsenceNotifier
         }
 
         return $delivered;
+    }
+
+    /**
+     * Manda el correo a la misma audiencia que la bandeja, si están encendidos el
+     * interruptor general de correo y el de este aviso.
+     *
+     * Un fallo del servidor de correo se registra y no se propaga: la ausencia ya
+     * está guardada y el trabajador no debe ver un error por un aviso a terceros;
+     * la bandeja ya ha dejado constancia.
+     *
+     * @param list<User> $audience Cuentas de gestión, sin la del propio trabajador.
+     * @param Absence    $absence  La ausencia recién guardada.
+     * @param string     $title    Asunto del aviso.
+     * @param string     $body     Texto del aviso.
+     */
+    private function email(array $audience, Absence $absence, string $title, string $body): void
+    {
+        $to = StaffAudience::emailsOf($audience);
+        $worker = $absence->getWorker();
+        if ([] === $to || null === $worker || !$this->emailEnabled()) {
+            return;
+        }
+
+        try {
+            $this->mailer->send((new TemplatedEmail())
+                ->to(...$to)
+                ->subject('CSA Vega · '.$title)
+                ->htmlTemplate('email/staff_absence_requested.html.twig')
+                ->textTemplate('email/staff_absence_requested.txt.twig')
+                ->context([
+                    'title' => $title,
+                    'body' => $body,
+                    'pending' => Absence::STATUS_REQUESTED === $absence->getStatus(),
+                    'url' => $this->urls->generate('staff_show', ['id' => $worker->getId()], UrlGeneratorInterface::ABSOLUTE_URL),
+                ]));
+        } catch (TransportExceptionInterface $e) {
+            $this->logger->error('No se pudo mandar el correo de la ausencia pedida.', ['exception' => $e]);
+        }
+    }
+
+    /**
+     * ¿Sale el correo? El interruptor general y el de este aviso.
+     *
+     * @return bool
+     */
+    private function emailEnabled(): bool
+    {
+        return $this->settings->getBool(AppSettings::EMAIL_ENABLED)
+            && $this->settings->getBool(AppSettings::EMAIL_STAFF_ABSENCE_REQUESTED);
     }
 
     /**
