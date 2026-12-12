@@ -160,6 +160,12 @@ class AppSettings
     public const PICKUP_REMINDER_DAYS_BEFORE = 'email.pickup_reminder_days_before';
 
     /**
+     * Antelación (en días sobre el cierre de apuntes) del recordatorio del grupo de
+     * consumo. La lee {@see \App\Command\SendConsumerGroupClosingRemindersCommand}.
+     */
+    public const CONSUMER_GROUP_CLOSING_DAYS_BEFORE = 'consumer_group.closing_days_before';
+
+    /**
      * Aforo FÍSICO de referencia del albergue: número de camas disponibles en la
      * casa. NO es el límite que aplica el guard de ocupación —ese es el aforo
      * OPERATIVO por mes ({@see \App\Entity\HostingCapacity})—, sino el valor que
@@ -383,6 +389,12 @@ class AppSettings
      * ése no llega a quien recoge cada semana ni calla por las mismas razones.
      */
     public const CRON_CONSUMER_GROUP_PICKUP = 'cron.consumer_group_pickup';
+
+    /**
+     * Recordatorio previo al cierre de un pedido del grupo de consumo, sólo a las
+     * familias que aún no se han apuntado (app:send-consumer-group-closing-reminders).
+     */
+    public const CRON_CONSUMER_GROUP_CLOSING = 'cron.consumer_group_closing';
 
     /**
      * Avisos de voluntariado: la tarea que abre por pasos las llamadas pidiendo
@@ -653,6 +665,20 @@ class AppSettings
             // y dejaría sin la bandeja y el móvil. El correo lo mira el servicio.
             'requires' => [self::FEATURE_GRUPO_CONSUMO],
             // Los pedidos no dependen del congelado: la fecha la pone la ronda.
+            'depends_on' => [],
+        ],
+        self::CRON_CONSUMER_GROUP_CLOSING => [
+            'command' => 'app:send-consumer-group-closing-reminders',
+            'channels' => ['email', 'push', 'inbox'],
+            'needs_recipient' => false,
+            'confirm' => true,
+            'dry' => true,
+            'schedule' => ['freq' => 'daily', 'hour' => 12],
+            'hour_setting' => self::DELIVERY_SHEET_SEND_TIME,
+            'max_delay_hours' => 36,
+            // Como el aviso de recogida: el correo NO va en `requires`, que
+            // inhibiría también la bandeja y el móvil. Lo mira el servicio.
+            'requires' => [self::FEATURE_GRUPO_CONSUMO],
             'depends_on' => [],
         ],
         self::CRON_ADMIN_DELIVERY_SUMMARY => [
@@ -1207,6 +1233,12 @@ class AppSettings
             'help' => 'Avisa a cada familia con un pedido del grupo de consumo por recoger: qué, en qué nodo, qué día y cuánto (app:send-consumer-group-pickup-notices). Sale con la misma antelación que el recordatorio de la cesta, por correo, al móvil y en su bandeja. Sólo corre con el grupo de consumo encendido.',
             'default' => true,
         ],
+        self::CRON_CONSUMER_GROUP_CLOSING => [
+            'group' => 'Tareas programadas',
+            'label' => 'Recordar el cierre del pedido del grupo de consumo',
+            'help' => 'Unos días antes de que cierre un pedido del grupo de consumo, avisa a las familias que todavía no se han apuntado: por correo, al móvil y en su bandeja (app:send-consumer-group-closing-reminders). Los días de antelación se eligen más abajo. Sólo corre con el grupo de consumo encendido.',
+            'default' => true,
+        ],
         self::CRON_DELIVERY_SHEET => [
             'group' => 'Tareas programadas',
             'label' => 'Enviar el listado al cerrar el reparto',
@@ -1290,6 +1322,15 @@ class AppSettings
     public const INTEGERS = [
         // Cada entrada lleva además 'unit' (sufijo que se pinta junto al campo:
         // "días", "h"…), aparte de min/max.
+        self::CONSUMER_GROUP_CLOSING_DAYS_BEFORE => [
+            'group' => 'Emails a socixs',
+            'label' => 'Antelación del recordatorio de cierre del grupo de consumo',
+            'help' => 'Cuántos días antes de que cierre un pedido del grupo de consumo se avisa a quien aún no se ha apuntado. 2 = dos días antes del último día para apuntarse; 0 = el mismo día del cierre. Requiere que el cron corra a diario.',
+            'default' => 2,
+            'min' => 0,
+            'max' => 14,
+            'unit' => 'días',
+        ],
         self::PICKUP_REMINDER_DAYS_BEFORE => [
             'group' => 'Emails a socixs',
             'label' => 'Antelación del recordatorio',

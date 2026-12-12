@@ -1,0 +1,50 @@
+{# ============================================================
+ # Recordatorio de que un pedido del grupo de consumo cierra pronto. Sólo llega a
+ # quien aún no se ha apuntado; lleva SIEMPRE el pie para apagarlo.
+ #
+ # El servicio pasa:
+ #   - partner          Partner destinataria
+ #   - round            ConsumerGroupRound abierto
+ #   - url              ficha del pedido en el panel
+ #   - preferences_url  pantalla de avisos
+ #   - can_act          si puede entrar en la web (si no, sin enlaces ni botón)
+ # ============================================================ #}
+{% extends 'email/_layout.html.twig' %}
+
+{% block title %}Cierra pronto · Grupo de consumo · CSA Vega de Jarama{% endblock %}
+
+{% block preheader %}{% if round.ordersCloseAt %}Último día: {{ round.ordersCloseAt|format_date(pattern='EEEE d', locale='es') }}{% else %}Todavía puedes apuntarte{% endif %}{% endblock %}
+
+{% block heading %}
+    {% if can_act %}<a href="{{ url }}" style="color:#1c1d1a; text-decoration:none;">{{ round.title }}</a>{% else %}{{ round.title }}{% endif %}
+{% endblock %}
+
+{% block content %}
+    <p style="margin:0 0 20px; color:#5a5b56;">
+        {% if round.ordersCloseAt %}
+            Cierra pronto: puedes apuntarte hasta el <strong style="color:#1c1d1a;">{{ round.ordersCloseAt|format_date('full', locale='es') }}</strong>.
+        {% else %}
+            Cierra pronto: todavía puedes apuntarte.
+        {% endif %}
+        Tu familia aún no se ha apuntado a este pedido.
+    </p>
+
+    {% if round.deliveryDate %}
+        <p style="margin:0 0 4px; background:#f4f7f0; border-left:3px solid #4a7c3a; padding:12px 16px; font-size:14px;">
+            Se entrega el <strong>{{ round.deliveryDate|format_date('full', locale='es') }}</strong> en tu punto de recogida, junto con la cesta.
+        </p>
+    {% endif %}
+
+    {% if can_act %}
+        {% include 'email/_button.html.twig' with { url: url, label: 'Apúntate aquí' } only %}
+    {% else %}
+        <p style="margin:20px 0;">Para apuntarte, dínoslo en el reparto o contesta a este correo.</p>
+    {% endif %}
+{% endblock %}
+
+{% block footnote %}
+    <div style="margin-top:16px; padding-top:14px; border-top:1px solid #e6e0d0; font-size:12px; color:#8a8b85;">
+        ¿No quieres estos avisos? Puedes apagarlos en
+        <a href="{{ preferences_url }}" style="color:#8a8b85;">tus avisos</a> sin perder el de tu cesta.
+    </div>
+{% endblock %}

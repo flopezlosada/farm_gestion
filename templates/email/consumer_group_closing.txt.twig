@@ -1,0 +1,17 @@
+Cierra pronto: {{ round.title }}
+{% if round.ordersCloseAt %}Puedes apuntarte hasta el {{ round.ordersCloseAt|format_date('full', locale='es') }}.{% else %}Todavía puedes apuntarte.{% endif %}
+
+Tu familia aún no se ha apuntado a este pedido.
+{% if round.deliveryDate %}Se entrega el {{ round.deliveryDate|format_date('full', locale='es') }} en tu punto de recogida, junto con la cesta.
+{% endif %}
+{% if can_act %}
+Apúntate aquí: {{ url }}
+{% else %}
+Para apuntarte, dínoslo en el reparto o contesta a este correo.
+{% endif %}
+
+Un abrazo,
+CSA Vega de Jarama
+https://csavegadejarama.org
+
+¿No quieres estos avisos? Puedes apagarlos en {{ preferences_url }} sin perder el de tu cesta.
