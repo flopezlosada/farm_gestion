@@ -70,6 +70,9 @@ class Notification
     /** Han cambiado los productos de un pedido del grupo de consumo al que ya estabas apuntada. */
     public const KIND_CONSUMER_GROUP_ITEMS_CHANGED = 'consumer_group.items_changed';
 
+    /** Un pedido del grupo de consumo al que tu familia aún no se ha apuntado cierra pronto. */
+    public const KIND_CONSUMER_GROUP_CLOSING = 'consumer_group.closing';
+
     /** Tu familia tiene un pedido del grupo de consumo por recoger: qué, dónde, cuándo y cuánto. */
     public const KIND_CONSUMER_GROUP_PICKUP = 'consumer_group.pickup';
 

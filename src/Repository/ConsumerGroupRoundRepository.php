@@ -105,6 +105,27 @@ class ConsumerGroupRoundRepository extends ServiceEntityRepository
     }
 
     /**
+     * Rondas abiertas que cierran sus apuntes EXACTAMENTE ese día. El cierre se
+     * guarda a las 00:00 ({@see ConsumerGroupRound::setOrdersCloseAt()}), así que la
+     * igualdad es por fecha. Es lo que mira el recordatorio previo al cierre.
+     *
+     * @param \DateTimeInterface $day día de cierre
+     *
+     * @return ConsumerGroupRound[]
+     */
+    public function findOpenClosingOn(\DateTimeInterface $day): array
+    {
+        return $this->createQueryBuilder('r')
+            ->where('r.status = :open')
+            ->andWhere('r.ordersCloseAt = :day')
+            ->setParameter('open', ConsumerGroupRound::STATUS_OPEN)
+            ->setParameter('day', $day->format('Y-m-d'))
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Las rondas en las que participa ESTE productor (solo o con otros), más
      * recientes por fecha de entrega arriba. Cada una trae TODOS sus productores
      * cargados, no solo este.

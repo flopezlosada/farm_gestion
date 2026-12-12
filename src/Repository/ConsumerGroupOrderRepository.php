@@ -43,6 +43,28 @@ class ConsumerGroupOrderRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ids de las cabezas de familia con algo pedido en la ronda, en UNA consulta. Un
+     * pedido sin ninguna línea con cantidad cuenta como no haber pedido
+     * ({@see ConsumerGroupOrder::isEmpty()}). Lo usa el recordatorio previo al cierre
+     * para no mirar los pedidos uno a uno.
+     *
+     * @return array<int, true> mapa id de la cabeza de familia => true
+     */
+    public function orderedFamilyHeadIds(ConsumerGroupRound $round): array
+    {
+        $ids = $this->createQueryBuilder('o')
+            ->select('DISTINCT IDENTITY(o.partner) AS id')
+            ->innerJoin('o.lines', 'l')
+            ->where('o.round = :round')
+            ->andWhere('l.quantity > 0')
+            ->setParameter('round', $round)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_fill_keys(array_map('intval', $ids), true);
+    }
+
+    /**
      * Apuntes de una socia listos para entregar y cuya entrega es futura (>= $from):
      * pedido colectivo CONFIRMADO y no cancelado, esté o no pagado: se entiende que
      * lo pagará de una manera o de otra, y el pago puede llegar después de la entrega.
