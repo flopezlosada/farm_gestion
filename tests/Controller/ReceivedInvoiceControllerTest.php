@@ -120,6 +120,23 @@ class ReceivedInvoiceControllerTest extends AbstractAuthenticatedTest
     }
 
     /**
+     * Quien puede escribir recibe el formulario de subida y el script que copia los
+     * ficheros a memoria al elegirlos (evita ERR_UPLOAD_FILE_CHANGED en el móvil); el
+     * script apunta al formulario que existe.
+     */
+    public function testLaPantallaDeSubidaTraeElScriptQueCopiaLosFicheros(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->enableModule();
+
+        $crawler = $client->request('GET', '/gestion/accounting/invoices');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('form.inv-upload input[type=file][multiple]'));
+        $this->assertStringContainsString('arrayBuffer()', $client->getResponse()->getContent());
+    }
+
+    /**
      * El ciclo entero sin lectura: se sube, espera en cola, se completa a mano y
      * acaba siendo un apunte de gasto (importe NEGATIVO) con el CIF en la factura,
      * que es lo que verá la gestoría.
