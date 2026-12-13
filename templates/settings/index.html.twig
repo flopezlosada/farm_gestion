@@ -48,8 +48,16 @@
             {% if opts.task_line is defined %}
                 {{ opts.task_line|raw }}
             {% else %}
-                <label class="cfg-row__label" for="cfg-{{ s.name }}">{{ s.label }}</label>
-                <div class="cfg-helpwrap"><p class="cfg-help" data-cfg-help>{{ s.help }}</p></div>
+                {# La explicación va plegada en TODOS los ajustes, con el mismo
+                 # botón: antes sólo se recortaba la que no cabía en una línea
+                 # y unos tenían «Más» y otros no. #}
+                <div class="cfg-row__head">
+                    <label class="cfg-row__label" for="cfg-{{ s.name }}">{{ s.label }}</label>
+                    {% if s.help %}
+                        <button type="button" class="cfg-info" data-cfg-info aria-expanded="false" aria-label="Ver la explicación de «{{ s.label }}»">?</button>
+                    {% endif %}
+                </div>
+                {% if s.help %}<p class="cfg-help" data-cfg-help hidden>{{ s.help }}</p>{% endif %}
             {% endif %}
             {% if s.type == 'string' and s.multiline|default(false) %}
                 <textarea class="csa-input cfg-row__wide" rows="5" maxlength="255" id="cfg-{{ s.name }}"
@@ -76,35 +84,33 @@
         .cfg-health { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2); align-items: center; padding: 12px 16px; border: 1px solid var(--csa-terracotta-soft); background: #fff8f4; border-radius: var(--csa-radius-md); margin-bottom: var(--csa-sp-5); }
         .cfg-health a { color: #b04e22; font-weight: 500; }
 
-        .cfg-topic { background: var(--csa-surface); border: 1px solid var(--csa-rule); border-top: 2px solid var(--csa-green); border-radius: var(--csa-radius-lg); padding: var(--csa-sp-6) var(--csa-sp-8); }
+        .cfg-topic { background: var(--csa-surface); border: 1px solid var(--csa-rule); border-top: 2px solid var(--csa-green); border-radius: var(--csa-radius-lg); padding: var(--csa-sp-5) var(--csa-sp-6); }
         @media (max-width: 600px) { .cfg-topic { padding: var(--csa-sp-5) var(--csa-sp-4); } }
         .cfg-topic + .cfg-topic { margin-top: var(--csa-sp-5); }
         .cfg-topic__title { font-family: var(--csa-serif); font-weight: 400; font-size: var(--csa-fs-2xl); margin: 0 0 4px; }
         .cfg-topic__lead { color: var(--csa-ink-soft); margin: 0; }
-        .cfg-topic .cfg-section { border: 0; padding: 0; letter-spacing: 0; text-transform: none; line-height: var(--csa-lh-snug); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 600; color: var(--csa-ink); margin: var(--csa-sp-6) 0 var(--csa-sp-1); }
+        .cfg-topic .cfg-section { border: 0; padding: 0; letter-spacing: 0; text-transform: none; line-height: var(--csa-lh-snug); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 600; color: var(--csa-ink); margin: var(--csa-sp-5) 0 var(--csa-sp-1); }
         .cfg-topic .cfg-section span { font-weight: 400; color: var(--csa-ink-muted); margin-left: 6px; }
 
         /* Fila: control en columna fija, texto siempre en la misma x. */
-        .cfg-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--csa-sp-4); padding: var(--csa-sp-3) 0; border-top: 1px solid var(--csa-rule-soft); }
+        .cfg-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--csa-sp-3); padding: var(--csa-sp-2) 0; border-top: 1px solid var(--csa-rule-soft); }
         .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
         .cfg-row__control { padding-top: 2px; }
         .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-md); color: var(--csa-ink); margin: 0; cursor: pointer; }
         .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
         /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
            regla, para que se lea como parte de la tarea y no como un ajuste más. */
-        .cfg-attached { margin-left: calc(104px + var(--csa-sp-4)); padding-bottom: var(--csa-sp-2); }
+        .cfg-attached { margin-left: calc(88px + var(--csa-sp-3)); padding-bottom: var(--csa-sp-2); }
         @media (max-width: 600px) { .cfg-attached { margin-left: var(--csa-sp-6); } }
         .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; grid-template-columns: 104px minmax(0, 1fr); }
         .cfg-row--nested .cfg-row__label { font-size: var(--csa-fs-base); }
 
-        /* Ayuda: una línea; el resto, a un clic. Un muro de ayuda gris en cada
-           ajuste hacía que todo pesara igual y no se encontrara nada. */
-        .cfg-helpwrap { display: flex; align-items: baseline; gap: var(--csa-sp-2); max-width: 72ch; }
-        .cfg-helpwrap .cfg-help { flex: 1; }
-        .cfg-more { flex: none; }
-        .cfg-help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); margin: 2px 0 0; max-width: 72ch; }
-        .cfg-help.is-clamped { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-        .cfg-more { border: 0; background: none; padding: 0; color: var(--csa-green); font: inherit; font-size: var(--csa-fs-sm); font-weight: 500; cursor: pointer; }
+        /* Ayuda: plegada en todos los ajustes; el «?» junto al nombre la abre
+           y la cierra. Cada fila ocupa una sola línea. */
+        .cfg-row__head { display: flex; align-items: center; gap: var(--csa-sp-2); }
+        .cfg-info { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--csa-rule); border-radius: 50%; background: var(--csa-surface); color: var(--csa-ink-muted); font: inherit; font-size: 11px; line-height: 1; cursor: pointer; }
+        .cfg-info:hover, .cfg-info[aria-expanded="true"] { border-color: var(--csa-green); color: var(--csa-green); }
+        .cfg-help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); margin: 4px 0 0; max-width: 72ch; }
 
         .cfg-num { display: inline-flex; align-items: center; gap: 6px; }
         .cfg-num__input { width: 56px; padding: 5px 8px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-sm); font: inherit; text-align: right; }
@@ -421,7 +427,6 @@
             document.querySelectorAll('form[data-cfg-form], form[data-cfg-cron-form]').forEach(function (f) {
                 f.action = f.action.split('#')[0] + '#' + slug;
             });
-            clampHelp(document);
         }
         document.addEventListener('click', function (e) {
             var link = e.target.closest('[data-cfg-topic-link]');
@@ -441,22 +446,16 @@
         // Atrás/adelante del navegador, o un enlace de otra pantalla a #tema.
         window.addEventListener('hashchange', function () { showTopic(location.hash.slice(1)); });
 
-        // --- Ayuda en una línea ------------------------------------------
-        // Sólo se recorta (y se ofrece "Más") la que de verdad no cabe.
-        function clampHelp(root) {
-            root.querySelectorAll('[data-cfg-help]:not([data-cfg-clamped])').forEach(function (p) {
-                if (!p.offsetParent) { return; }
-                p.dataset.cfgClamped = '1';
-                p.classList.add('is-clamped');
-                if (p.scrollHeight <= p.clientHeight + 1) { p.classList.remove('is-clamped'); return; }
-                var more = document.createElement('button');
-                more.type = 'button';
-                more.className = 'cfg-more';
-                more.textContent = 'Más';
-                more.addEventListener('click', function () { p.classList.remove('is-clamped'); more.remove(); });
-                p.parentNode.appendChild(more);
-            });
-        }
+        // --- Ayuda plegable ----------------------------------------------
+        // Un solo botón «?» por ajuste: abre y cierra su explicación.
+        form.addEventListener('click', function (e) {
+            var btn = e.target.closest('[data-cfg-info]');
+            if (!btn) { return; }
+            var help = btn.closest('[data-cfg-item]').querySelector('[data-cfg-help]');
+            var open = help.hidden;
+            help.hidden = !open;
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
 
         // --- Buscador ----------------------------------------------------
         // Busca en todos los temas a la vez: con texto, enseña cada tema que
@@ -494,7 +493,6 @@
             });
             links.forEach(function (a) { a.classList.remove('csa-sidebar__link--active'); });
             empty.hidden = any;
-            clampHelp(document);
         }
         search.addEventListener('input', applySearch);
 
