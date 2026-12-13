@@ -6,6 +6,7 @@ use App\Entity\CronRun;
 use App\Entity\User;
 use App\Repository\CronRunRepository;
 use App\Service\AppSettings;
+use App\Service\SettingsTopic;
 use App\Service\Cron\CronRunMode;
 use App\Service\Cron\CronRunner;
 use App\Service\Cron\CronTaskRegistry;
@@ -46,7 +47,7 @@ class SettingsController extends AbstractController
         $cronOutput = $request->getSession()->remove('cron_last_output');
 
         return $this->render('settings/index.html.twig', [
-            'groups' => $this->groupedSettings($settings),
+            'topics' => $this->topics($settings),
             'cron_output' => $cronOutput,
         ]);
     }
@@ -154,100 +155,188 @@ class SettingsController extends AbstractController
     }
 
     /**
-     * Reorganiza el catálogo por grupo para la plantilla, resolviendo el valor
-     * efectivo de cada ajuste. Cada item lleva su `type` (bool|int) para que la
-     * plantilla pinte un checkbox o un campo numérico; los enteros añaden
-     * `min`/`max`. El orden de grupos sigue al de los catálogos (booleanos
-     * primero, luego enteros) preservando el orden de inserción de PHP.
-     *
-     * @return array<string, list<array{type: string, name: string, label: string, help: string, value: bool|int|string, min?: int, max?: int, unit?: string}>>
+     * Prefijo de clave de los interruptores que abren o cierran un módulo
+     * entero. Van arriba de su tema, en "Módulo", porque de ellos depende
+     * todo lo demás de la tarjeta.
      */
-    private function groupedSettings(AppSettings $settings): array
+    private const MODULE_PREFIX = 'feature.';
+
+    /**
+     * Estados de una tarea que piden que alguien mire. Junto con "fuera de
+     * plazo", alimentan el aviso de la cabecera y el punto del menú de temas.
+     */
+    private const ATTENTION_STATES = ['failed', 'unfinished'];
+
+    /**
+     * Reorganiza el catálogo por tema para la plantilla. Cada tema trae sus
+     * ajustes repartidos en tres secciones: el módulo, los ajustes sueltos y
+     * las tareas automáticas; los ajustes con `task` van dentro de su tarea.
+     * Los temas sin ningún ajuste no salen.
+     *
+     * @return list<array{topic: SettingsTopic, modules: list<array<string, mixed>>, settings: list<array<string, mixed>>, tasks: list<array<string, mixed>>, attention: int, count: int}>
+     */
+    private function topics(AppSettings $settings): array
     {
-        $groups = [];
-        // Una sola query para las últimas ejecuciones de las siete tareas.
-        $lastRuns = $this->cronRuns->findLastRunPerTask();
-        $now = new \DateTimeImmutable();
+        $items = $this->catalogItems($settings);
 
-        foreach (AppSettings::BOOLEANS as $name => $definition) {
-            $item = [
-                'type' => 'bool',
-                'name' => $name,
-                'label' => $definition['label'],
-                'help' => $definition['help'],
-                'value' => $settings->getBool($name),
-            ];
-            // Los toggles de cron llevan además su comando para el botón
-            // "Ejecutar ahora" (y si piden confirmación / ofrecen dry-run), su
-            // cadencia declarada y qué pasó la última vez que corrieron.
-            if (isset(AppSettings::CRONS[$name])) {
-                $item['command'] = AppSettings::CRONS[$name]['command'];
-                $item['confirm'] = AppSettings::CRONS[$name]['confirm'];
-                $item['dry'] = AppSettings::CRONS[$name]['dry'];
-                // Ofrecen reenvío las que mandan correo, que son exactamente las
-                // que piden confirmación (es lo que `confirm` significa) y las
-                // únicas que declaran --resend. Que ambas cosas sigan yendo
-                // juntas lo vigila CronManifestTest.
-                $item['resend'] = AppSettings::CRONS[$name]['confirm'];
-                $item['schedule'] = $this->cronTasks->describeSchedule($name);
-                $item['unmet_dependencies'] = $this->cronTasks->unmetDependencies($name);
-                $item['overdue'] = $this->cronTasks->isOverdue($name, $lastRuns[$name] ?? null, $now);
-
-                $run = $lastRuns[$name] ?? null;
-                $item['last_run'] = $run === null ? null : [
-                    'status' => $run->getStatus(),
-                    'at' => $run->getStartedAt(),
-                    'age' => $this->cronTasks->describeAge($run->getStartedAt(), $now),
-                    // El origen crudo, no un booleano "¿a mano?": con el traspaso
-                    // de relojes en marcha, distinguir el tick del crontab del
-                    // hosting es justo el dato que hace falta.
-                    'trigger' => $run->getTriggerSource(),
-                    'detail' => $run->getDetail(),
-                    'unfinished' => !$run->isFinished(),
-                ];
+        $attachedTo = [];
+        foreach ($items as $item) {
+            if ($item['task'] !== null) {
+                $attachedTo[$item['task']][] = $item;
             }
-            $groups[$definition['group']][] = $item;
         }
 
+        $topics = [];
+        foreach (SettingsTopic::cases() as $topic) {
+            $own = array_values(array_filter(
+                $items,
+                static fn (array $item): bool => $item['topic'] === $topic && $item['task'] === null,
+            ));
+            if ($own === []) {
+                continue;
+            }
+
+            $tasks = array_values(array_map(
+                static fn (array $task): array => $task + ['attached' => $attachedTo[$task['name']] ?? []],
+                array_filter($own, self::isTask(...)),
+            ));
+            $loose = array_values(array_filter($own, static fn (array $item): bool => !self::isTask($item)));
+
+            $topics[] = [
+                'topic' => $topic,
+                'modules' => array_values(array_filter($loose, static fn (array $item): bool => str_starts_with($item['name'], self::MODULE_PREFIX))),
+                'settings' => array_values(array_filter($loose, static fn (array $item): bool => !str_starts_with($item['name'], self::MODULE_PREFIX))),
+                'tasks' => $tasks,
+                'attention' => count(array_filter($tasks, static fn (array $task): bool => $task['needs_attention'])),
+                'count' => count(array_filter($items, static fn (array $item): bool => $item['topic'] === $topic)),
+            ];
+        }
+
+        return $topics;
+    }
+
+    /**
+     * ¿Es el interruptor de una tarea programada? Sólo las tareas llevan estado.
+     *
+     * @param array<string, mixed> $item Ajuste ya resuelto por {@see self::catalogItems()}.
+     */
+    private static function isTask(array $item): bool
+    {
+        return array_key_exists('state', $item);
+    }
+
+    /**
+     * Todos los ajustes que se editan en esta pantalla, ya con su valor
+     * efectivo (override o default). Cada uno lleva su `type` (bool, int,
+     * time o string) para que la plantilla pinte el control que toca; las
+     * tareas añaden además su estado y su última ejecución.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function catalogItems(AppSettings $settings): array
+    {
+        // Una sola query para las últimas ejecuciones de todas las tareas.
+        $lastRuns = $this->cronRuns->findLastRunPerTask();
+        $now = new \DateTimeImmutable();
+        $items = [];
+
+        foreach (AppSettings::BOOLEANS as $name => $definition) {
+            $item = $this->baseItem('bool', $name, $definition, $settings->getBool($name));
+            if (isset(AppSettings::CRONS[$name])) {
+                $item += $this->taskState($name, $item['value'], $lastRuns[$name] ?? null, $now);
+            }
+            $items[] = $item;
+        }
         foreach (AppSettings::INTEGERS as $name => $definition) {
-            $groups[$definition['group']][] = [
-                'type' => 'int',
-                'name' => $name,
-                'label' => $definition['label'],
-                'help' => $definition['help'],
-                'value' => $settings->getInt($name),
+            $items[] = $this->baseItem('int', $name, $definition, $settings->getInt($name)) + [
                 'min' => $definition['min'],
                 'max' => $definition['max'],
                 'unit' => $definition['unit'],
             ];
         }
-
         foreach (AppSettings::TIMES as $name => $definition) {
-            $groups[$definition['group']][] = [
-                'type' => 'time',
-                'name' => $name,
-                'label' => $definition['label'],
-                'help' => $definition['help'],
-                'value' => $settings->getTime($name),
-            ];
+            $items[] = $this->baseItem('time', $name, $definition, $settings->getTime($name));
         }
-
-        // Solo los STRINGS marcados 'general' (p.ej. el destinatario del resumen a admin); el
-        // resto viven en pantallas específicas (diagnóstico de envíos).
+        // Sólo los STRINGS marcados 'general'; el resto (redirección de pruebas,
+        // reply-to) viven en la pantalla de diagnóstico de envíos.
         foreach (AppSettings::STRINGS as $name => $definition) {
-            if (!($definition['general'] ?? false)) {
-                continue;
+            if ($definition['general'] ?? false) {
+                $items[] = $this->baseItem('string', $name, $definition, $settings->getString($name)) + [
+                    'multiline' => $definition['multiline'] ?? false,
+                ];
             }
-            $groups[$definition['group']][] = [
-                'type' => 'string',
-                'name' => $name,
-                'label' => $definition['label'],
-                'help' => $definition['help'],
-                'value' => $settings->getString($name),
-                'multiline' => $definition['multiline'] ?? false,
-            ];
         }
 
-        return $groups;
+        return $items;
+    }
+
+    /**
+     * Lo común a cualquier ajuste del catálogo.
+     *
+     * La ayuda pierde el nombre del comando entre paréntesis, "(app:…)": es
+     * un dato para quien programa, y en la pantalla sólo estorba a quien la
+     * lee. El comando sigue a la vista en la salida de "Ejecutar ahora".
+     *
+     * @param array<string, mixed> $definition Entrada del catálogo.
+     * @return array<string, mixed>
+     */
+    private function baseItem(string $type, string $name, array $definition, bool|int|string $value): array
+    {
+        return [
+            'type' => $type,
+            'name' => $name,
+            'topic' => $definition['group'],
+            'task' => $definition['task'] ?? null,
+            'label' => $definition['label'],
+            'help' => trim((string) preg_replace('/\s*\(app:[\w:-]+\)/', '', $definition['help'])),
+            'value' => $value,
+        ];
+    }
+
+    /**
+     * Estado de una tarea programada: su comando y sus acciones, su cadencia y
+     * qué pasó la última vez que corrió.
+     *
+     * El estado se resuelve aquí y no en la plantilla porque hace falta dos
+     * veces: para pintar la tarea y para contar cuántas piden atención.
+     *
+     * @return array<string, mixed>
+     */
+    private function taskState(string $name, bool $enabled, ?CronRun $run, \DateTimeImmutable $now): array
+    {
+        $cron = AppSettings::CRONS[$name];
+        // Con su propio interruptor apagado la tarea no corre nunca, así que
+        // "sin registro" no es una anomalía que atender: es lo esperado.
+        $state = match (true) {
+            !$enabled => 'off',
+            $run === null => 'unknown',
+            !$run->isFinished() => 'unfinished',
+            default => $run->getStatus(),
+        };
+        $overdue = $this->cronTasks->isOverdue($name, $run, $now);
+
+        return [
+            'command' => $cron['command'],
+            'confirm' => $cron['confirm'],
+            'dry' => $cron['dry'],
+            // Ofrecen reenvío las que mandan correo, que son exactamente las que
+            // piden confirmación (es lo que `confirm` significa) y las únicas
+            // que declaran --resend. Que ambas cosas sigan yendo juntas lo
+            // vigila CronManifestTest.
+            'resend' => $cron['confirm'],
+            'schedule' => $this->cronTasks->describeSchedule($name),
+            'unmet_dependencies' => $this->cronTasks->unmetDependencies($name),
+            'overdue' => $overdue,
+            'state' => $state,
+            'needs_attention' => $overdue || in_array($state, self::ATTENTION_STATES, true),
+            'last_run' => $run === null ? null : [
+                'at' => $run->getStartedAt(),
+                'age' => $this->cronTasks->describeAge($run->getStartedAt(), $now),
+                // El origen crudo, no un booleano "¿a mano?": distinguir el tick
+                // del crontab del hosting es justo el dato que hace falta.
+                'trigger' => $run->getTriggerSource(),
+                'detail' => $run->getDetail(),
+            ],
+        ];
     }
 }

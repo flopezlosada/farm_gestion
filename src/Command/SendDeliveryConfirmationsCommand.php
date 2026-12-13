@@ -142,7 +142,7 @@ class SendDeliveryConfirmationsCommand extends AbstractCronCommand
             && $this->settings->getBool(AppSettings::EMAIL_DELIVERY_CONFIRMATION);
 
         if (!$emailOn) {
-            $io->note('La confirmación por email está desactivada en /gestion/settings: no se envía ningún correo ni se apunta como enviado. El aviso al móvil y la bandeja siguen su curso.');
+            $io->note('La confirmación por email está desactivada en Configuración: no se envía ningún correo ni se apunta como enviado. El aviso al móvil y la bandeja siguen su curso.');
         }
 
         $sent = 0;

@@ -108,7 +108,7 @@ class SendPickupReminderCommand extends AbstractCronCommand
             && $this->settings->getBool(AppSettings::EMAIL_PICKUP_REMINDER);
 
         if (!$emailOn) {
-            $io->note('El recordatorio por email está desactivado en /gestion/settings: no se envía ningún correo ni se apunta como enviado. El aviso al móvil no depende de ese ajuste y sigue su curso.');
+            $io->note('El recordatorio por email está desactivado en Configuración: no se envía ningún correo ni se apunta como enviado. El aviso al móvil no depende de ese ajuste y sigue su curso.');
         }
 
         // Las listas COMPLETAS por cadencia, no las constantes sueltas de la

@@ -39,7 +39,7 @@
     {% if not hasIssuer %}
         <div class="csa-alert csa-alert--warning" role="status" style="margin-bottom: var(--csa-sp-5);">
             <i class="csa-alert__icon fa fa-exclamation-triangle" aria-hidden="true"></i>
-            <div class="csa-alert__body">Faltan los datos de la asociación (razón social, CIF y dirección) para la cabecera de las facturas. Sin ellos se pueden hacer borradores, pero no emitir.{% if is_granted('ROLE_ADMIN') %} Se ponen en <a href="{{ path('settings_index') }}">Configuración</a>, «Facturas emitidas».{% endif %}</div>
+            <div class="csa-alert__body">Faltan los datos de la asociación (razón social, CIF y dirección) para la cabecera de las facturas. Sin ellos se pueden hacer borradores, pero no emitir.{% if is_granted('ROLE_ADMIN') %} Se ponen en <a href="{{ path('settings_index') }}#contabilidad">Configuración</a>, tema «Contabilidad».{% endif %}</div>
         </div>
     {% endif %}
 

@@ -1,11 +1,174 @@
 {# ============================================================
- # Configuración de la app — toggles de AppSettings (solo admin).
+ # Configuración de la app — ajustes de AppSettings (solo admin).
+ #
+ # Ordenada por TEMA (Reparto, Voluntariado…), no por tipo de ajuste: cuando
+ # las pestañas eran "Funcionalidades", "Emails internos" y "Tareas
+ # programadas", un mismo módulo quedaba repartido en tres sitios. Cada tema
+ # se pinta igual, de arriba abajo: el módulo, los ajustes sueltos y las
+ # tareas automáticas, cada tarea con los ajustes que la gobiernan dentro.
  # ============================================================ #}
 
 {% extends '_layouts/csa_shell.html.twig' %}
 {% import '_macros/csa.html.twig' as csa %}
 
 {% block title %}Configuración{% endblock %}
+
+{# Un ajuste: el control en una columna fija y el texto siempre en la misma
+ # vertical, sea interruptor, número u hora. Los de TEXTO no tienen control en
+ # la columna: el campo va a lo ancho bajo la etiqueta, para que quepan valores
+ # largos (varios emails). #}
+{% macro setting_row(s, opts = {}) %}
+    <div class="cfg-row{{ opts.nested|default(false) ? ' cfg-row--nested' }}" data-cfg-item>
+        <div class="cfg-row__control">
+            {% if s.type == 'time' %}
+                {% set parts = s.value|split(':') %}
+                <span class="cfg-time">
+                    <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input" id="cfg-{{ s.name }}"
+                           name="settings[{{ s.name }}][h]" value="{{ parts[0] }}" aria-label="{{ s.label }}: hora">
+                    <span aria-hidden="true">:</span>
+                    <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input"
+                           name="settings[{{ s.name }}][m]" value="{{ parts[1] }}" aria-label="{{ s.label }}: minutos">
+                </span>
+            {% elseif s.type == 'int' %}
+                <span class="cfg-num">
+                    <input type="number" class="cfg-num__input" id="cfg-{{ s.name }}"
+                           name="settings[{{ s.name }}]" value="{{ s.value }}"
+                           min="{{ s.min }}" max="{{ s.max }}" step="1">
+                    {% if s.unit %}<span class="cfg-num__unit">{{ s.unit }}</span>{% endif %}
+                </span>
+            {% elseif s.type == 'bool' %}
+                <label class="csa-toggle">
+                    <input type="checkbox" class="csa-toggle__input" id="cfg-{{ s.name }}" aria-label="{{ s.label }}"
+                           name="settings[{{ s.name }}]" value="1" {{ s.value ? 'checked' }}>
+                    <span class="csa-toggle__track"><span class="csa-toggle__thumb"></span></span>
+                </label>
+            {% endif %}
+        </div>
+        <div class="cfg-row__text">
+            {% if opts.task_line is defined %}
+                {{ opts.task_line|raw }}
+            {% else %}
+                <label class="cfg-row__label" for="cfg-{{ s.name }}">{{ s.label }}</label>
+                <div class="cfg-helpwrap"><p class="cfg-help" data-cfg-help>{{ s.help }}</p></div>
+            {% endif %}
+            {% if s.type == 'string' and s.multiline|default(false) %}
+                <textarea class="csa-input cfg-row__wide" rows="5" maxlength="255" id="cfg-{{ s.name }}"
+                          name="settings[{{ s.name }}]">{{ s.value }}</textarea>
+            {% elseif s.type == 'string' %}
+                <input type="text" class="csa-input cfg-row__wide" maxlength="255" id="cfg-{{ s.name }}"
+                       name="settings[{{ s.name }}]" value="{{ s.value }}">
+            {% endif %}
+        </div>
+    </div>
+{% endmacro %}
+
+{% block more_css %}
+    {{ parent() }}
+    <style>
+        /* `hidden` pierde contra cualquier `display` del autor: sin esto, el
+           buscador no lograba ocultar las filas (que son grid). */
+        .cfg-layout [hidden] { display: none !important; }
+        .cfg-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: var(--csa-sp-8); align-items: start; max-width: 1180px; }
+        @media (max-width: 900px) { .cfg-layout { grid-template-columns: minmax(0, 1fr); gap: var(--csa-sp-5); } }
+
+        /* Temas: una lista vertical cabe siempre, también en el móvil, donde
+           las pestañas en fila ocupaban seis renglones. */
+        .cfg-nav { position: sticky; top: calc(var(--csa-topbar-h) + var(--csa-sp-4)); }
+        @media (max-width: 900px) { .cfg-nav { position: static; } }
+        .cfg-search { width: 100%; padding: 9px 12px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); font: inherit; font-size: 16px; color: var(--csa-ink); margin-bottom: var(--csa-sp-3); }
+        .cfg-search:focus { outline: 2px solid var(--csa-green); outline-offset: 1px; }
+        .cfg-nav ul { list-style: none; margin: 0; padding: 0; }
+        @media (max-width: 900px) { .cfg-nav ul { display: flex; flex-wrap: wrap; gap: 4px; } }
+        .cfg-nav__link { display: flex; align-items: center; justify-content: space-between; gap: var(--csa-sp-2); padding: 8px 12px; border: 1px solid transparent; border-radius: var(--csa-radius-md); color: var(--csa-ink-soft); text-decoration: none; }
+        .cfg-nav__link:hover, .cfg-nav__link:focus { background: var(--csa-surface-alt); color: var(--csa-ink); text-decoration: none; }
+        .cfg-nav__link.is-active { background: var(--csa-surface); color: var(--csa-ink); font-weight: 600; border-color: var(--csa-rule); box-shadow: var(--csa-shadow-sm); }
+        .cfg-nav__count { font-size: var(--csa-fs-xs); color: var(--csa-ink-muted); font-weight: 400; }
+        .cfg-nav__alert { width: 8px; height: 8px; border-radius: 50%; background: var(--csa-terracotta); flex: none; }
+
+        .cfg-health { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2); align-items: center; padding: 12px 16px; border: 1px solid var(--csa-terracotta-soft); background: #fff8f4; border-radius: var(--csa-radius-md); margin-bottom: var(--csa-sp-5); }
+        .cfg-health a { color: #b04e22; font-weight: 500; }
+
+        .cfg-topic { background: var(--csa-surface); border: 1px solid var(--csa-rule); border-top: 2px solid var(--csa-green); border-radius: var(--csa-radius-lg); padding: var(--csa-sp-6) var(--csa-sp-8); }
+        @media (max-width: 600px) { .cfg-topic { padding: var(--csa-sp-5) var(--csa-sp-4); } }
+        .cfg-topic + .cfg-topic { margin-top: var(--csa-sp-5); }
+        .cfg-topic__title { font-family: var(--csa-serif); font-weight: 400; font-size: var(--csa-fs-2xl); margin: 0 0 4px; }
+        .cfg-topic__lead { color: var(--csa-ink-soft); margin: 0; }
+        .cfg-topic .cfg-section { border: 0; padding: 0; letter-spacing: 0; text-transform: none; line-height: var(--csa-lh-snug); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 600; color: var(--csa-ink); margin: var(--csa-sp-6) 0 var(--csa-sp-1); }
+        .cfg-topic .cfg-section span { font-weight: 400; color: var(--csa-ink-muted); margin-left: 6px; }
+
+        /* Fila: control en columna fija, texto siempre en la misma x. */
+        .cfg-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--csa-sp-4); padding: var(--csa-sp-3) 0; border-top: 1px solid var(--csa-rule-soft); }
+        .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
+        .cfg-row__control { padding-top: 2px; }
+        .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-md); color: var(--csa-ink); margin: 0; cursor: pointer; }
+        .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
+        /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
+           regla, para que se lea como parte de la tarea y no como un ajuste más. */
+        .cfg-attached { margin-left: calc(104px + var(--csa-sp-4)); padding-bottom: var(--csa-sp-2); }
+        @media (max-width: 600px) { .cfg-attached { margin-left: var(--csa-sp-6); } }
+        .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; grid-template-columns: 104px minmax(0, 1fr); }
+        .cfg-row--nested .cfg-row__label { font-size: var(--csa-fs-base); }
+
+        /* Ayuda: una línea; el resto, a un clic. Un muro de ayuda gris en cada
+           ajuste hacía que todo pesara igual y no se encontrara nada. */
+        .cfg-helpwrap { display: flex; align-items: baseline; gap: var(--csa-sp-2); max-width: 72ch; }
+        .cfg-helpwrap .cfg-help { flex: 1; }
+        .cfg-more { flex: none; }
+        .cfg-help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); margin: 2px 0 0; max-width: 72ch; }
+        .cfg-help.is-clamped { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+        .cfg-more { border: 0; background: none; padding: 0; color: var(--csa-green); font: inherit; font-size: var(--csa-fs-sm); font-weight: 500; cursor: pointer; }
+
+        .cfg-num { display: inline-flex; align-items: center; gap: 6px; }
+        .cfg-num__input { width: 56px; padding: 5px 8px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-sm); font: inherit; text-align: right; }
+        .cfg-num__unit { color: var(--csa-ink-muted); font-size: var(--csa-fs-xs); }
+        .cfg-time { display: inline-flex; align-items: center; gap: 2px; }
+        .cfg-time__input { width: 32px; padding: 5px 4px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-sm); font: inherit; text-align: center; }
+
+        /* Interruptor apagado: contorno gris, que se lea "apagado" y no
+           "deshabilitado" como el carril beige. */
+        .cfg-topic .csa-toggle__input:not(:checked) ~ .csa-toggle__track { background: var(--csa-surface); box-shadow: inset 0 0 0 1.5px #b9bab4; }
+        .cfg-topic .csa-toggle__input:not(:checked) ~ .csa-toggle__track .csa-toggle__thumb { background: #9a9b95; box-shadow: none; }
+
+        /* Tarea: UNA línea con un solo estado de color y su antigüedad; el
+           detalle se abre con un clic. */
+        .csa-cron { padding: 0; border-top: 1px solid var(--csa-rule-soft); }
+        .csa-cron > .cfg-row { border-top: 0; }
+        .cfg-task { margin: 0; }
+        .cfg-task__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--csa-sp-3); cursor: pointer; list-style: none; }
+        .cfg-task__line::-webkit-details-marker { display: none; }
+        .cfg-task__line .cfg-row__label { margin-right: auto; }
+        .cfg-task__age { font-size: var(--csa-fs-sm); color: var(--csa-ink-muted); min-width: 88px; text-align: right; }
+        .cfg-task__chev { color: var(--csa-ink-muted); font-size: 11px; transition: transform var(--csa-t-fast); }
+        .cfg-task[open] .cfg-task__chev { transform: rotate(90deg); }
+        .cfg-task .csa-badge { background: none; padding: 0; font-size: var(--csa-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; }
+        .cfg-task .csa-badge--terracotta { color: #b04e22; }
+        .cfg-task .csa-badge--neutral { color: var(--csa-ink-muted); font-weight: 400; }
+        .cfg-task__panel { margin-top: var(--csa-sp-3); padding: var(--csa-sp-4); background: var(--csa-surface-alt); border-radius: var(--csa-radius-md); }
+        .cfg-task__panel p { margin: 0 0 var(--csa-sp-3); }
+        .cfg-task__detail { color: var(--csa-ink); }
+        .cfg-task__help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); }
+        .cfg-facts { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2) var(--csa-sp-8); margin: 0 0 var(--csa-sp-3); font-size: var(--csa-fs-sm); }
+        .cfg-facts div { display: flex; gap: 6px; }
+        .cfg-facts dt { color: var(--csa-ink-soft); font-weight: 400; }
+        .cfg-facts dd { margin: 0; color: var(--csa-ink); font-weight: 500; }
+        .cfg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-3); }
+        .cfg-btn-run { background: var(--csa-surface); color: var(--csa-green); border: 1px solid var(--csa-green); }
+        .cfg-btn-run:hover, .cfg-btn-run:focus { background: var(--csa-green); color: #fff; }
+        .cfg-link-btn { border: 0; background: none; padding: 6px 4px; color: var(--csa-green); font: inherit; font-size: var(--csa-fs-sm); font-weight: 500; cursor: pointer; }
+        .cfg-link-btn:hover { text-decoration: underline; }
+        .cfg-warn { margin: var(--csa-sp-2) 0 0; font-size: var(--csa-fs-sm); color: var(--csa-amber); }
+
+        .cfg-empty { color: var(--csa-ink-soft); padding: var(--csa-sp-6); text-align: center; }
+
+        /* Guardar: barra fija que sólo aparece con cambios sin guardar. Antes
+           el botón quedaba al final de la página, a miles de píxeles. */
+        .cfg-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-3); margin-top: var(--csa-sp-5); padding: 12px var(--csa-sp-5); border-radius: var(--csa-radius-md); background: var(--csa-ink); color: #fff; box-shadow: 0 -4px 16px rgba(0, 0, 0, .12); }
+        .cfg-savebar[hidden] { display: none; }
+        .cfg-savebar__text { flex: 1; }
+        .cfg-savebar .csa-btn--ghost { color: #fff; border: 1px solid rgba(255, 255, 255, .35); }
+        .cfg-dirty { margin-left: 8px; font-size: var(--csa-fs-xs); font-weight: 500; color: var(--csa-amber); }
+    </style>
+{% endblock %}
 
 {% block csa_crumbs %}
     <a href="{{ path('dashboard') }}">Inicio</a>
@@ -15,311 +178,228 @@
 
 {% block csa_main %}
 
-    {{ csa.page_header(
-        'Administración',
-        'Configuración',
-        'Ajustes de la app, por categorías. Cambia lo que quieras en cualquier pestaña y guarda una sola vez.'
-    ) }}
+    {{ csa.page_header('Administración', 'Configuración', 'Elige un tema o busca un ajuste por su nombre.') }}
 
     {# Salida de la última ejecución manual de un cron (se muestra una sola vez). #}
     {% if cron_output %}
-        <div class="csa-card {{ cron_output.ok ? 'csa-card--accent-green' : 'csa-card--accent-terracotta' }}" style="margin-bottom:var(--csa-sp-5);">
+        <div class="csa-card {{ cron_output.ok ? 'csa-card--accent-green' : 'csa-card--accent-terracotta' }}" style="margin-bottom:var(--csa-sp-5); max-width:1180px;">
             <div class="csa-row-between">
                 <strong>Resultado: {{ cron_output.label }}</strong>
-                <code class="csa-setting__help">{{ cron_output.command }}</code>
+                <code class="cfg-help">{{ cron_output.command }}</code>
             </div>
             <pre style="margin-top:var(--csa-sp-3); white-space:pre-wrap; overflow:auto; max-height:360px; font-size:12px; background:var(--csa-surface-alt); padding:var(--csa-sp-3); border-radius:6px;">{{ cron_output.output ?: '(sin salida)' }}</pre>
         </div>
     {% endif %}
 
-    {# Pestañas de categoría (cliente): muestran/ocultan cada panel sin recargar,
-     # de modo que el form sigue siendo único y un solo "Guardar" persiste todo
-     # (los campos ocultos se envían igual). A ancho completo para que quepan en
-     # una sola fila; el panel de debajo se limita pero alineado a la izquierda,
-     # así su borde izquierdo coincide con el de las pestañas. #}
-    <ul class="csa-tabs csa-tabs--folder" data-settings-tabs>
-        {% for group in groups|keys %}
-            <li class="csa-tabs__item {{ loop.first ? 'active' }}">
-                <a class="csa-tabs__link" href="#settings-panel-{{ loop.index }}"
-                   data-settings-tab="{{ loop.index }}">{{ group }}</a>
-            </li>
-        {% endfor %}
-    </ul>
+    {# Estado de una tarea -> etiqueta + tono, resuelto en UN solo sitio. Un
+     # estado que no esté en el mapa se pinta CRUDO y en neutro, no cayendo en
+     # `done`: si mañana se añade un estado a CronRun y nadie toca esta
+     # plantilla, es mucho peor decir "hizo su trabajo" en verde que enseñar un
+     # nombre raro en gris que delate el olvido.
+     #
+     # `disabled` es "corrió, pero un ajuste de aguas abajo le impidió entregar"
+     # (típicamente el interruptor general de emails). Ámbar y no gris: es la
+     # situación que hay detrás de un "no llegan los correos". #}
+    {% set states = {
+        off:           { label: 'Apagada',              tone: 'neutral' },
+        unknown:       { label: 'Sin registro todavía', tone: 'ochre' },
+        unfinished:    { label: 'No terminó',           tone: 'terracotta' },
+        failed:        { label: 'Falló',                tone: 'terracotta' },
+        disabled:      { label: 'No entrega',           tone: 'ochre' },
+        nothing_to_do: { label: 'Nada que hacer',       tone: 'sky' },
+        done:          { label: 'Hizo su trabajo',      tone: 'green' },
+    } %}
+    {# QUIÉN la lanzó: mientras convivan el tick y el crontab del hosting, es
+     # el único dato que dice si el reloj nuevo está haciendo su trabajo. #}
+    {% set triggers = { tick: 'el tick horario', schedule: 'el cron del hosting', manual: 'a mano' } %}
 
-    <form method="post" action="{{ path('settings_save') }}" class="csa-form-narrow">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_save') }}">
+    {% set attention = topics|filter(t => t.attention > 0) %}
+    {% set attention_total = attention|reduce((sum, t) => sum + t.attention, 0) %}
 
-        <div class="csa-stack-lg">
+    <div class="cfg-layout">
+        <nav class="cfg-nav" aria-label="Temas de configuración">
+            <input type="search" class="cfg-search" placeholder="Buscar un ajuste…" aria-label="Buscar un ajuste" data-cfg-search>
+            <ul>
+                {% for t in topics %}
+                    <li>
+                        <a class="cfg-nav__link{{ loop.first ? ' is-active' }}" href="#{{ t.topic.value }}" data-cfg-topic-link="{{ t.topic.value }}">
+                            {{ t.topic.label }}
+                            {% if t.attention > 0 %}
+                                <span class="cfg-nav__alert" title="{{ t.attention }} tarea(s) piden atención"></span>
+                            {% else %}
+                                <span class="cfg-nav__count">{{ t.count }}</span>
+                            {% endif %}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
 
-            {% for group, items in groups %}
-                <div id="settings-panel-{{ loop.index }}" data-settings-panel="{{ loop.index }}"
-                     {{ not loop.first ? 'hidden' }}>
-                    {% embed '_components/csa_form_section.html.twig' with { num: loop.index, title: group } %}
-                        {% block body %}
-                            {# El import de la plantilla padre no llega al contexto de un embed:
-                             # los macros hay que importarlos dentro del propio bloque. #}
-                            {% import '_macros/csa.html.twig' as csa %}
-                            <div class="csa-settings-list">
-                                {% for s in items %}
-                                    {# Una tarea programada no es un ajuste suelto: es el interruptor MÁS su
-                                     # estado y sus acciones. Los tres se envuelven en .csa-cron para que se
-                                     # lean como un bloque y se vea dónde acaba una tarea y empieza la
-                                     # siguiente. El envoltorio va aquí, y no en una plantilla aparte, para no
-                                     # duplicar el marcado del switch y del texto. #}
-                                    {% set is_task = s.last_run is defined %}
-                                    {% if is_task %}<div class="csa-cron">{% endif %}
-                                    {# Los campos de TEXTO (email del resumen…) van en columna: etiqueta+ayuda
-                                       arriba y el campo a lo ancho debajo, para que quepan valores largos (varios
-                                       emails). El resto (toggle/número/hora) siguen en fila, control a la izquierda. #}
-                                    <label class="csa-setting"{% if s.type == 'string' %} style="flex-direction: column; align-items: stretch; gap: var(--csa-sp-2);"{% endif %}>
-                                        {% if s.type == 'time' %}
-                                            {% set parts = s.value|split(':') %}
-                                            <span class="csa-timefield">
-                                                <span class="csa-timefield__box">
-                                                    <input type="text" inputmode="numeric" maxlength="2"
-                                                           class="csa-timefield__input"
-                                                           name="settings[{{ s.name }}][h]" value="{{ parts[0] }}"
-                                                           aria-label="Hora">
-                                                    <span class="csa-timefield__cap">Hora</span>
-                                                </span>
-                                                <span class="csa-timefield__colon">:</span>
-                                                <span class="csa-timefield__box">
-                                                    <input type="text" inputmode="numeric" maxlength="2"
-                                                           class="csa-timefield__input"
-                                                           name="settings[{{ s.name }}][m]" value="{{ parts[1] }}"
-                                                           aria-label="Minutos">
-                                                    <span class="csa-timefield__cap">Min</span>
-                                                </span>
-                                            </span>
-                                        {% elseif s.type == 'int' %}
-                                            <span class="csa-setting__num">
-                                                <input type="number" class="csa-input csa-input--compact"
-                                                       name="settings[{{ s.name }}]" value="{{ s.value }}"
-                                                       min="{{ s.min }}" max="{{ s.max }}" step="1">
-                                                {% if s.unit %}<span class="csa-setting__unit">{{ s.unit }}</span>{% endif %}
-                                            </span>
-                                        {% elseif s.type == 'string' %}
-                                            {# El campo de texto NO va en el slot de control: se pinta a lo ancho
-                                               DEBAJO de la etiqueta (ver tras __text), en la fila-columna. #}
-                                        {% else %}
-                                            <span class="csa-toggle">
-                                                <input type="checkbox" class="csa-toggle__input"
-                                                       name="settings[{{ s.name }}]" value="1" {{ s.value ? 'checked' }}>
-                                                <span class="csa-toggle__track"><span class="csa-toggle__thumb"></span></span>
-                                            </span>
-                                        {% endif %}
-                                        <span class="csa-setting__text">
-                                            <span class="csa-setting__label">{{ s.label }}</span>
-                                            <span class="csa-setting__help">{{ s.help }}</span>
-                                        </span>
-                                        {% if s.type == 'string' and s.multiline|default(false) %}
-                                            <textarea class="csa-input" rows="5" maxlength="255"
-                                                      name="settings[{{ s.name }}]">{{ s.value }}</textarea>
-                                        {% elseif s.type == 'string' %}
-                                            <input type="text" class="csa-input" maxlength="255"
-                                                   name="settings[{{ s.name }}]" value="{{ s.value }}">
-                                        {% endif %}
-                                    </label>
-                                    {# Qué pasó la última vez que corrió, y con qué se puede hacer algo. Es
-                                     # la razón de ser de esta sección: con sólo el interruptor a la vista,
-                                     # una tarea que lleva semanas sin ejecutarse se ve igual que una que
-                                     # funciona.
-                                     #
-                                     # Jerarquía deliberada, de arriba abajo: primero el estado y la
-                                     # ANTIGÜEDAD (el "hace 16 días" es lo que delata un reloj caído),
-                                     # luego lo que hizo, después la cadencia y la fecha exacta con su
-                                     # rótulo, y al final las acciones. #}
-                                    {% if is_task %}
-                                        {% set idsafe = s.name|replace({'.': '_'}) %}
-                                        {# Estado -> etiqueta + tono de color, resuelto en UN solo sitio. Antes
-                                         # era una escalera de seis `elseif` con la etiqueta y el tono metidos
-                                         # dentro de cada rama, y el tono hace falta dos veces (la insignia y el
-                                         # espinazo del bloque). #}
-                                        {# Con su propio interruptor apagado la tarea no corre nunca, así que
-                                         # "sin registro" no es una anomalía que atender: es lo esperado. Sin
-                                         # esto, una tarea apagada a propósito se queda en ámbar para siempre
-                                         # llamando la atención — el tipo de falsa alarma que acaba con que
-                                         # nadie mire la pantalla. #}
-                                        {% set state = not s.value
-                                            ? 'off'
-                                            : (s.last_run is null
-                                                ? 'unknown'
-                                                : (s.last_run.unfinished ? 'unfinished' : s.last_run.status)) %}
-                                        {# «Apagada» sólo cuando lo está el interruptor QUE SE VE justo encima.
-                                         # El otro caso —la tarea corrió y algo aguas abajo le impidió entregar,
-                                         # típicamente el interruptor general de emails— también llega aquí como
-                                         # `disabled`, y llamarlo "apagada" se contradecía con el interruptor en
-                                         # verde dos centímetros más arriba.
-                                         #
-                                         # Y no es lo mismo: apagada no corre y no se espera nada de ella; ésta
-                                         # se ejecuta cada día y tira su trabajo. Por eso ámbar y no gris — es
-                                         # exactamente la situación que hay detrás de un "no llegan los
-                                         # correos", y se arregla con un clic. #}
-                                        {% set states = {
-                                            off:           { label: 'Apagada',              tone: 'neutral' },
-                                            unknown:       { label: 'Sin registro todavía', tone: 'ochre' },
-                                            unfinished:    { label: 'No terminó',           tone: 'terracotta' },
-                                            failed:        { label: 'Falló',                tone: 'terracotta' },
-                                            disabled:      { label: 'No entrega',           tone: 'ochre' },
-                                            nothing_to_do: { label: 'Nada que hacer',       tone: 'sky' },
-                                            done:          { label: 'Hizo su trabajo',      tone: 'green' },
-                                        } %}
-                                        {# Un estado que no esté en el mapa se pinta CRUDO y en neutro, no
-                                         # cayendo en `done`: si mañana se añade un estado a CronRun y nadie
-                                         # toca esta plantilla, es mucho peor decir "hizo su trabajo" en verde
-                                         # que enseñar un nombre raro en gris que delate el olvido. #}
-                                        {% set st = states[state]|default({ label: state, tone: 'neutral' }) %}
-                                        {# Fuera de plazo tiñe el bloque de rojo aunque la última ejecución
-                                         # fuera buena: lo que importa entonces no es cómo acabó, es que lleva
-                                         # demasiado sin volver. #}
-                                        <div class="csa-cron__panel csa-cron__panel--{{ s.overdue ? 'terracotta' : st.tone }}">
-                                            {# 1. El veredicto. La antigüedad va aquí, en serif y grande, porque
-                                             # es la cifra que delata un reloj caído: lo que salta a la vista de
-                                             # un cron muerto no es la fecha, es el "hace 16 días". #}
-                                            <p class="csa-cron__verdict">
+        <div>
+            {% if attention_total > 0 %}
+                <div class="cfg-health" role="status">
+                    {{ csa.badge(attention_total ~ (attention_total == 1 ? ' tarea pide' : ' tareas piden') ~ ' atención', 'terracotta') }}
+                    <span>en
+                        {% for t in attention %}
+                            <a href="#{{ t.topic.value }}" data-cfg-topic-link="{{ t.topic.value }}">{{ t.topic.label }}</a>{{ not loop.last ? ', ' }}
+                        {% endfor %}
+                    </span>
+                </div>
+            {% endif %}
+
+            <form method="post" action="{{ path('settings_save') }}" data-cfg-form>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_save') }}">
+
+                {% for t in topics %}
+                    <section class="cfg-topic" id="{{ t.topic.value }}" data-cfg-topic="{{ t.topic.value }}" {{ not loop.first ? 'hidden' }}>
+                        <h2 class="cfg-topic__title">{{ t.topic.label }}</h2>
+                        <p class="cfg-topic__lead">{{ t.topic.description }}</p>
+
+                        {% if t.modules is not empty %}
+                            <h3 class="cfg-section">Módulo</h3>
+                            {% for s in t.modules %}{{ _self.setting_row(s) }}{% endfor %}
+                        {% endif %}
+
+                        {% if t.settings is not empty %}
+                            <h3 class="cfg-section">Ajustes</h3>
+                            {% for s in t.settings %}{{ _self.setting_row(s) }}{% endfor %}
+                        {% endif %}
+
+                        {% if t.tasks is not empty %}
+                            <h3 class="cfg-section">Tareas automáticas <span>{{ t.tasks|length }}</span></h3>
+                            {% for s in t.tasks %}
+                                {% set idsafe = s.name|replace({'.': '_'}) %}
+                                {% set st = states[s.state]|default({ label: s.state, tone: 'neutral' }) %}
+                                {# La línea de la tarea es el resumen de un <details>: se abre
+                                 # sola cuando pide atención, para que lo que falla no quede
+                                 # escondido tras un clic. #}
+                                {% set task_line %}
+                                    <details class="cfg-task"{{ s.needs_attention ? ' open' }}>
+                                        <summary class="cfg-task__line">
+                                            {# Un <span> y no un <label>: dentro del resumen, un clic en
+                                             # el nombre para abrir el detalle encendería la tarea. #}
+                                            <span class="cfg-row__label">{{ s.label }}</span>
+                                            <span>
                                                 {{ csa.badge(st.label, st.tone) }}
-                                                {% if s.last_run %}
-                                                    <span class="csa-cron__age">{{ s.last_run.age }}</span>
-                                                {% endif %}
-                                                {% if s.overdue %}
-                                                    {{ csa.badge('Fuera de plazo', 'terracotta') }}
-                                                {% endif %}
-                                                {% for dependency in s.unmet_dependencies %}
-                                                    {{ csa.badge('Depende de «' ~ dependency ~ '», que está apagada', 'ochre') }}
-                                                {% endfor %}
-                                            </p>
-
-                                            {# 2. Qué hizo. Es la carga útil del bloque, así que va en cuerpo de
-                                             # texto normal y no en letra de ayuda. #}
+                                                {% if s.overdue %} · {{ csa.badge('Fuera de plazo', 'terracotta') }}{% endif %}
+                                            </span>
+                                            <span class="cfg-task__age">{{ s.last_run ? s.last_run.age : '—' }}</span>
+                                            <span class="cfg-task__chev" aria-hidden="true">▸</span>
+                                        </summary>
+                                        <div class="cfg-task__panel">
                                             {% if s.last_run and s.last_run.detail %}
-                                                <p class="csa-cron__detail">{{ s.last_run.detail }}</p>
+                                                <p class="cfg-task__detail">{{ s.last_run.detail }}</p>
                                             {% endif %}
-
-                                            {# 3. Los datos, con rótulo. Iban en una frase corrida ("Corre los
-                                             # lunes a las 06:00 · última vez el…") donde el plan y el hecho se
-                                             # confundían; con su rótulo cada uno tiene su sitio y las cifras se
-                                             # alinean. #}
-                                            {# QUIÉN la lanzó tiene rótulo propio, y no es un adorno: mientras
-                                             # convivan el tick y el crontab viejo del hosting, es el único dato
-                                             # que dice si el reloj nuevo está haciendo su trabajo. El viejo
-                                             # dispara en punto, llega antes y deja al tick sin nada que hacer,
-                                             # así que "todo va bien" y "el tick está muerto" se ven igual. #}
-                                            {% set triggers = {
-                                                tick:     'el tick horario',
-                                                schedule: 'el cron del hosting',
-                                                manual:   'a mano',
-                                            } %}
-                                            <dl class="csa-cron__facts">
-                                                <div class="csa-cron__fact">
-                                                    <dt>Cadencia</dt>
-                                                    <dd>{{ s.schedule }}</dd>
-                                                </div>
-                                                <div class="csa-cron__fact">
-                                                    <dt>Última ejecución</dt>
-                                                    <dd>
-                                                        {%- if s.last_run -%}
-                                                            {{ s.last_run.at|date('d/m/Y') }} · {{ s.last_run.at|date('H:i') }}
-                                                        {%- else -%}
-                                                            sin registro
-                                                        {%- endif -%}
-                                                    </dd>
-                                                </div>
+                                            <p class="cfg-task__help">{{ s.help }}</p>
+                                            <dl class="cfg-facts">
+                                                <div><dt>Cadencia</dt><dd>{{ s.schedule }}</dd></div>
+                                                <div><dt>Última ejecución</dt><dd>
+                                                    {%- if s.last_run -%}
+                                                        {{ s.last_run.at|date('d/m/Y') }} · {{ s.last_run.at|date('H:i') }}
+                                                    {%- else -%}
+                                                        sin registro
+                                                    {%- endif -%}
+                                                </dd></div>
                                                 {% if s.last_run %}
-                                                    <div class="csa-cron__fact">
-                                                        <dt>La lanzó</dt>
-                                                        <dd>{{ triggers[s.last_run.trigger]|default(s.last_run.trigger) }}</dd>
-                                                    </div>
+                                                    <div><dt>La lanzó</dt><dd>{{ triggers[s.last_run.trigger]|default(s.last_run.trigger) }}</dd></div>
                                                 {% endif %}
                                             </dl>
-
-                                            {# 4. Acciones, debajo del dato y no en la otra punta de la fila,
-                                             # que obliga a relacionar dos extremos separados. Sólo la principal
-                                             # lleva chrome de botón; las de rescate quedan en segundo plano.
-                                             #
-                                             # Los envíos van a formularios externos (definidos tras el form de
-                                             # guardado), referenciados por `form=`, porque no se pueden anidar
-                                             # formularios. #}
-                                            <div class="csa-cron__actions">
+                                            {# Los envíos van a formularios externos (tras el form de
+                                             # guardado), referenciados por `form=`, porque no se
+                                             # pueden anidar formularios. #}
+                                            <div class="cfg-actions">
                                                 {% if s.confirm %}
-                                                    <button type="button" class="csa-btn csa-btn--secondary csa-btn--sm"
+                                                    <button type="button" class="csa-btn csa-btn--sm cfg-btn-run"
                                                             onclick="document.getElementById('confirm-cron-{{ idsafe }}').showModal()">Ejecutar ahora</button>
                                                 {% else %}
-                                                    <button type="submit" form="cronrun-{{ idsafe }}" class="csa-btn csa-btn--secondary csa-btn--sm">Ejecutar ahora</button>
+                                                    <button type="submit" form="cronrun-{{ idsafe }}" class="csa-btn csa-btn--sm cfg-btn-run">Ejecutar ahora</button>
                                                 {% endif %}
                                                 {% if s.dry %}
-                                                    <button type="submit" form="crondry-{{ idsafe }}" class="csa-btn csa-btn--ghost csa-btn--sm">Previsualizar</button>
+                                                    <button type="submit" form="crondry-{{ idsafe }}" class="cfg-link-btn">Previsualizar</button>
                                                 {% endif %}
-                                                {# Rescate para un aviso que no llegó: repite lo que ya
-                                                 # consta enviado. Sin esto habría que borrar el apunte
-                                                 # a mano en la base de datos, y en producción no hay
-                                                 # consola. #}
-                                                {% if s.resend is defined and s.resend %}
-                                                    <button type="button" class="csa-btn csa-btn--ghost csa-btn--sm"
+                                                {# Rescate para un aviso que no llegó: repite lo que ya consta
+                                                 # enviado. Sin esto habría que borrar el apunte a mano en la
+                                                 # base de datos, y en producción no hay consola. #}
+                                                {% if s.resend %}
+                                                    <button type="button" class="cfg-link-btn"
                                                             onclick="document.getElementById('confirm-cron-resend-{{ idsafe }}').showModal()">Reenviar</button>
                                                 {% endif %}
                                             </div>
                                         </div>
-                                        </div>{# /.csa-cron #}
+                                    </details>
+                                    {% for dependency in s.unmet_dependencies %}
+                                        <p class="cfg-warn">{{ csa.badge('Depende de «' ~ dependency ~ '», que está apagada', 'ochre') }}</p>
+                                    {% endfor %}
+                                {% endset %}
+                                <div class="csa-cron" data-cfg-task>
+                                    {{ _self.setting_row(s, { task_line: task_line }) }}
+                                    {% if s.attached is not empty %}
+                                        <div class="cfg-attached">
+                                            {% for a in s.attached %}{{ _self.setting_row(a, { nested: true }) }}{% endfor %}
+                                        </div>
                                     {% endif %}
-                                {% endfor %}
-                            </div>
-                        {% endblock %}
-                    {% endembed %}
+                                </div>
+                            {% endfor %}
+                        {% endif %}
+                    </section>
+                {% endfor %}
+
+                <p class="cfg-empty" data-cfg-empty hidden>Ningún ajuste contiene ese texto.</p>
+
+                {# Visible de salida: la esconde el JavaScript mientras no haya
+                 # cambios. Si el script falla se puede guardar, aunque sólo se
+                 # vea el primer tema (los otros salen con `hidden`). #}
+                <div class="cfg-savebar" data-cfg-savebar>
+                    <span class="cfg-savebar__text" data-cfg-savebar-text>Cambios sin guardar</span>
+                    <button type="reset" class="csa-btn csa-btn--ghost">Descartar</button>
+                    <button type="submit" class="csa-btn csa-btn--primary">Guardar configuración</button>
                 </div>
-            {% endfor %}
-
-            <div class="csa-row-between" style="padding-top: var(--csa-sp-5); border-top: 1px solid var(--csa-rule);">
-                <div></div>
-                <button type="submit" class="csa-btn csa-btn--primary">Guardar configuración</button>
-            </div>
-
+            </form>
         </div>
-    </form>
+    </div>
 
     {# Formularios de ejecución manual de crons, fuera del form de guardado (no se
      # pueden anidar). Cada botón "Ejecutar ahora"/"Previsualizar" los referencia
      # por `form=`; los de email confirman antes con un diálogo. #}
-    {% for group, items in groups %}
-        {% for s in items %}
-            {% if s.command is defined %}
-                {% set idsafe = s.name|replace({'.': '_'}) %}
-                <form id="cronrun-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden>
+    {% for t in topics %}
+        {% for s in t.tasks %}
+            {% set idsafe = s.name|replace({'.': '_'}) %}
+            <form id="cronrun-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden data-cfg-cron-form>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_cron_run') }}">
+                <input type="hidden" name="cron" value="{{ s.name }}">
+                <input type="hidden" name="mode" value="run">
+            </form>
+            {% if s.dry %}
+                <form id="crondry-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden data-cfg-cron-form>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_cron_run') }}">
                     <input type="hidden" name="cron" value="{{ s.name }}">
-                    <input type="hidden" name="mode" value="run">
+                    <input type="hidden" name="mode" value="dry">
                 </form>
-                {% if s.dry %}
-                    <form id="crondry-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden>
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_cron_run') }}">
-                        <input type="hidden" name="cron" value="{{ s.name }}">
-                        <input type="hidden" name="mode" value="dry">
-                    </form>
-                {% endif %}
-                {% if s.confirm %}
-                    {{ csa.confirm_dialog('confirm-cron-' ~ idsafe, {
-                        variant: 'warning',
-                        title: 'Ejecutar ahora: ' ~ s.label,
-                        body: 'La tarea se ejecuta de inmediato y enviará correo real, salvo que el envío de emails esté apagado en esta misma pantalla. ¿Continuar?',
-                        confirm_label: 'Ejecutar',
-                        cancel_label: 'Cancelar',
-                        external_form_id: 'cronrun-' ~ idsafe,
-                    }) }}
-                {% endif %}
-                {% if s.resend is defined and s.resend %}
-                    <form id="cronresend-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden>
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_cron_run') }}">
-                        <input type="hidden" name="cron" value="{{ s.name }}">
-                        <input type="hidden" name="mode" value="resend">
-                    </form>
-                    {{ csa.confirm_dialog('confirm-cron-resend-' ~ idsafe, {
-                        variant: 'warning',
-                        title: 'Reenviar: ' ~ s.label,
-                        body: 'Normalmente la tarea NO repite un aviso que ya salió. Esto lo repite a propósito, así que quien ya lo recibió lo recibirá otra vez. Úsalo cuando sepas que un correo no llegó. ¿Continuar?',
-                        confirm_label: 'Reenviar',
-                        cancel_label: 'Cancelar',
-                        external_form_id: 'cronresend-' ~ idsafe,
-                    }) }}
-                {% endif %}
+            {% endif %}
+            {% if s.confirm %}
+                {{ csa.confirm_dialog('confirm-cron-' ~ idsafe, {
+                    variant: 'warning',
+                    title: 'Ejecutar ahora: ' ~ s.label,
+                    body: 'La tarea se ejecuta de inmediato y enviará correo real, salvo que el envío de emails esté apagado en el tema General. ¿Continuar?',
+                    confirm_label: 'Ejecutar',
+                    cancel_label: 'Cancelar',
+                    external_form_id: 'cronrun-' ~ idsafe,
+                }) }}
+            {% endif %}
+            {% if s.resend %}
+                <form id="cronresend-{{ idsafe }}" method="post" action="{{ path('settings_cron_run') }}" hidden data-cfg-cron-form>
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('settings_cron_run') }}">
+                    <input type="hidden" name="cron" value="{{ s.name }}">
+                    <input type="hidden" name="mode" value="resend">
+                </form>
+                {{ csa.confirm_dialog('confirm-cron-resend-' ~ idsafe, {
+                    variant: 'warning',
+                    title: 'Reenviar: ' ~ s.label,
+                    body: 'Normalmente la tarea NO repite un aviso que ya salió. Esto lo repite a propósito, así que quien ya lo recibió lo recibirá otra vez. Úsalo cuando sepas que un correo no llegó. ¿Continuar?',
+                    confirm_label: 'Reenviar',
+                    cancel_label: 'Cancelar',
+                    external_form_id: 'cronresend-' ~ idsafe,
+                }) }}
             {% endif %}
         {% endfor %}
     {% endfor %}
@@ -328,20 +408,148 @@
 
 {% block more_js %}
     {{ parent() }}
-    {# Conmutador de pestañas de configuración (client-side). #}
     <script>
+    (function () {
+        var form = document.querySelector('[data-cfg-form]');
+        if (!form) { return; }
+        var topics = Array.prototype.slice.call(document.querySelectorAll('[data-cfg-topic]'));
+        var links = Array.prototype.slice.call(document.querySelectorAll('.cfg-nav [data-cfg-topic-link]'));
+        var search = document.querySelector('[data-cfg-search]');
+        var empty = document.querySelector('[data-cfg-empty]');
+        var savebar = document.querySelector('[data-cfg-savebar]');
+        var savebarText = document.querySelector('[data-cfg-savebar-text]');
+        var submitting = false;
+
+        // --- Temas -------------------------------------------------------
+        // El tema activo va en el ancla de la URL. Las redirecciones tras
+        // guardar o ejecutar una tarea conservan el ancla de la petición, así
+        // que basta con ponerla también en la `action` de los formularios para
+        // volver al mismo tema y no al primero.
+        function showTopic(slug) {
+            if (!topics.some(function (t) { return t.dataset.cfgTopic === slug; })) {
+                slug = topics[0].dataset.cfgTopic;
+            }
+            topics.forEach(function (t) { t.hidden = t.dataset.cfgTopic !== slug; });
+            links.forEach(function (a) { a.classList.toggle('is-active', a.dataset.cfgTopicLink === slug); });
+            document.querySelectorAll('form[data-cfg-form], form[data-cfg-cron-form]').forEach(function (f) {
+                f.action = f.action.split('#')[0] + '#' + slug;
+            });
+            clampHelp(document);
+        }
         document.addEventListener('click', function (e) {
-            var tab = e.target.closest('[data-settings-tab]');
-            if (!tab) { return; }
+            var link = e.target.closest('[data-cfg-topic-link]');
+            if (!link) { return; }
             e.preventDefault();
-            var idx = tab.getAttribute('data-settings-tab');
-            document.querySelectorAll('[data-settings-panel]').forEach(function (panel) {
-                panel.hidden = panel.getAttribute('data-settings-panel') !== idx;
-            });
-            document.querySelectorAll('[data-settings-tabs] .csa-tabs__item').forEach(function (item) {
-                item.classList.remove('active');
-            });
-            tab.closest('.csa-tabs__item').classList.add('active');
+            if (search.value) { search.value = ''; applySearch(); }
+            history.replaceState(null, '', '#' + link.dataset.cfgTopicLink);
+            showTopic(link.dataset.cfgTopicLink);
         });
+        showTopic(location.hash.slice(1));
+        // Atrás/adelante del navegador, o un enlace de otra pantalla a #tema.
+        window.addEventListener('hashchange', function () { showTopic(location.hash.slice(1)); });
+
+        // --- Ayuda en una línea ------------------------------------------
+        // Sólo se recorta (y se ofrece "Más") la que de verdad no cabe.
+        function clampHelp(root) {
+            root.querySelectorAll('[data-cfg-help]:not([data-cfg-clamped])').forEach(function (p) {
+                if (!p.offsetParent) { return; }
+                p.dataset.cfgClamped = '1';
+                p.classList.add('is-clamped');
+                if (p.scrollHeight <= p.clientHeight + 1) { p.classList.remove('is-clamped'); return; }
+                var more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'cfg-more';
+                more.textContent = 'Más';
+                more.addEventListener('click', function () { p.classList.remove('is-clamped'); more.remove(); });
+                p.parentNode.appendChild(more);
+            });
+        }
+
+        // --- Buscador ----------------------------------------------------
+        // Busca en todos los temas a la vez: con texto, enseña cada tema que
+        // tenga alguna coincidencia y, dentro, sólo los ajustes que coinciden.
+        function normalize(text) {
+            // La marca "● sin guardar" no es del ajuste: no debe dar coincidencias.
+            return text.replace(/● sin guardar/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+        function applySearch() {
+            var q = normalize(search.value.trim());
+            if (!q) {
+                document.querySelectorAll('[data-cfg-item], [data-cfg-task]').forEach(function (el) { el.hidden = false; });
+                document.querySelectorAll('.cfg-section').forEach(function (h) { h.hidden = false; });
+                empty.hidden = true;
+                showTopic((location.hash || '').slice(1));
+                return;
+            }
+            var any = false;
+            topics.forEach(function (topic) {
+                var hits = 0;
+                topic.querySelectorAll('[data-cfg-task]').forEach(function (task) {
+                    var match = normalize(task.textContent).indexOf(q) !== -1;
+                    task.hidden = !match;
+                    if (match) { hits++; }
+                });
+                topic.querySelectorAll('[data-cfg-item]').forEach(function (row) {
+                    if (row.closest('[data-cfg-task]')) { return; }
+                    var match = normalize(row.textContent).indexOf(q) !== -1;
+                    row.hidden = !match;
+                    if (match) { hits++; }
+                });
+                topic.querySelectorAll('.cfg-section').forEach(function (h) { h.hidden = true; });
+                topic.hidden = hits === 0;
+                any = any || hits > 0;
+            });
+            links.forEach(function (a) { a.classList.remove('is-active'); });
+            empty.hidden = any;
+            clampHelp(document);
+        }
+        search.addEventListener('input', applySearch);
+
+        // --- Cambios sin guardar -----------------------------------------
+        // Se comparan con el valor con el que se pintó la página, así deshacer
+        // un cambio a mano también apaga el aviso.
+        var fields = Array.prototype.slice.call(form.querySelectorAll('input[name^="settings["], textarea[name^="settings["]'));
+        function current(el) { return el.type === 'checkbox' ? el.checked : el.value; }
+        function initial(el) { return el.type === 'checkbox' ? el.defaultChecked : el.defaultValue; }
+        function labelOf(el) {
+            var row = el.closest('[data-cfg-item]');
+            var label = row && row.querySelector('.cfg-row__label');
+            return label ? label : null;
+        }
+        function refreshDirty() {
+            var dirty = fields.filter(function (el) { return current(el) !== initial(el); });
+            fields.forEach(function (el) {
+                var label = labelOf(el);
+                if (!label) { return; }
+                var mark = label.querySelector('.cfg-dirty');
+                var isDirty = dirty.indexOf(el) !== -1 || fields.some(function (o) { return o !== el && labelOf(o) === label && current(o) !== initial(o); });
+                if (isDirty && !mark) {
+                    mark = document.createElement('span');
+                    mark.className = 'cfg-dirty';
+                    mark.textContent = '● sin guardar';
+                    label.appendChild(mark);
+                } else if (!isDirty && mark) {
+                    mark.remove();
+                }
+            });
+            var n = dirty.length;
+            savebar.hidden = n === 0;
+            savebarText.textContent = n === 1 ? '1 cambio sin guardar' : n + ' cambios sin guardar';
+            return n;
+        }
+        form.addEventListener('input', refreshDirty);
+        form.addEventListener('change', refreshDirty);
+        form.addEventListener('reset', function () { setTimeout(refreshDirty, 0); });
+        form.addEventListener('submit', function () { submitting = true; });
+        refreshDirty();
+
+        // "Ejecutar ahora", un enlace del menú o cerrar la pestaña recargan la
+        // página: sin este aviso, lo cambiado y no guardado se perdía callado.
+        window.addEventListener('beforeunload', function (e) {
+            if (submitting || savebar.hidden) { return; }
+            e.preventDefault();
+            e.returnValue = '';
+        });
+    })();
     </script>
 {% endblock %}

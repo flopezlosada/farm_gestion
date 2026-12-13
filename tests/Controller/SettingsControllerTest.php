@@ -50,11 +50,78 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
                 sprintf('Falta el ajuste "%s" en la pantalla.', $name)
             );
         }
+        // Los de texto del form general: tres van dentro de su tarea, y si uno
+        // dejara de pintarse quedaría inaccesible sin que nada avisara.
+        foreach (AppSettings::STRINGS as $name => $definition) {
+            if ($definition['general'] ?? false) {
+                $this->assertCount(
+                    1,
+                    $crawler->filter(sprintf('input[name="settings[%1$s]"], textarea[name="settings[%1$s]"]', $name)),
+                    sprintf('Falta el ajuste de texto "%s" en la pantalla.', $name)
+                );
+            }
+        }
         // La hora se edita con dos campos (hora : minutos), uno por parte.
         foreach (array_keys(AppSettings::TIMES) as $name) {
             $this->assertCount(1, $crawler->filter(sprintf('input[name="settings[%s][h]"]', $name)));
             $this->assertCount(1, $crawler->filter(sprintf('input[name="settings[%s][m]"]', $name)));
         }
+    }
+
+    /**
+     * La pantalla se ordena por tema: el módulo, sus ajustes y sus tareas van
+     * en la misma tarjeta, y el interruptor de email de una tarea va DENTRO
+     * del bloque de esa tarea, no suelto en otra sección.
+     */
+    public function testIndexGroupsSettingsByTopicWithEmailInsideItsTask(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertResponseIsSuccessful();
+        $topic = $crawler->filter('section#voluntariado');
+        $this->assertCount(1, $topic, 'Falta la tarjeta del tema Voluntariado.');
+        $this->assertCount(1, $topic->filter(sprintf('input[name="settings[%s]"]', AppSettings::FEATURE_VOLUNTEERING)));
+
+        $task = $this->taskBlock($crawler, AppSettings::CRON_VOLUNTEER_CALLS);
+        $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::EMAIL_VOLUNTEERING)));
+        $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::VOLUNTEERING_ESCALATION_HOURS)));
+
+        // Cada tema sale una sola vez en el menú, enlazado a su ancla.
+        $this->assertCount(1, $crawler->filter('.cfg-nav a[href="#reparto"]'));
+    }
+
+    /**
+     * Una tarea que falló pide atención: sale en el aviso de la cabecera con
+     * enlace a su tema, su tema lleva el punto en el menú y su detalle viene
+     * abierto. Que lo que falla no quede escondido tras un clic es la razón de
+     * ser de la pantalla.
+     */
+    public function testFailedTaskIsFlaggedInHeaderMenuAndOpenDetail(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->clearRuns();
+        $this->seedRun(AppSettings::CRON_GENERATE_WEEKLY_DELIVERY, CronRun::STATUS_FAILED, '-1 hour');
+
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('.cfg-health a[href="#reparto"]'), 'El aviso de cabecera enlaza al tema de la tarea.');
+        $this->assertCount(1, $crawler->filter('.cfg-nav a[href="#reparto"] .cfg-nav__alert'));
+        $this->assertCount(1, $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY)->filter('details[open]'));
+        $this->assertContains('Falló', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
+    }
+
+    /**
+     * La ayuda no enseña el nombre del comando: es un dato de programador.
+     */
+    public function testHelpHidesCommandNames(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $text = implode("\n", $crawler->filter('.cfg-topic')->each(static fn (Crawler $topic): string => $topic->text()));
+        $this->assertStringNotContainsString('(app:', $text);
     }
 
     /**
@@ -190,7 +257,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
     }
 
     /**
-     * La sección "Tareas programadas" expone, por cada cron, su formulario de
+     * Cada tarea automática expone su formulario de
      * ejecución manual (y el de previsualización en los que la ofrecen).
      */
     public function testCronSectionExposesRunForms(): void
