@@ -400,6 +400,19 @@
         {% endfor %}
     {% endfor %}
 
+    {# Aviso propio al salir con cambios sin guardar desde un enlace o un botón
+     # de tarea. El cuadro nativo del navegador (recarga o cierre de pestaña)
+     # no admite ni estilo ni texto, por eso esos dos caminos se interceptan
+     # antes. El número de cambios lo escribe el script. #}
+    {{ csa.confirm_dialog('confirm-leave', {
+        variant: 'warning',
+        title: 'Hay cambios sin guardar',
+        body: 'Si sales ahora, se perderán los cambios de esta pantalla.',
+        confirm_label: 'Salir sin guardar',
+        cancel_label: 'Seguir editando',
+        client_side: true,
+    }) }}
+
 {% endblock %}
 
 {% block more_js %}
@@ -541,8 +554,40 @@
         form.addEventListener('submit', function () { submitting = true; });
         refreshDirty();
 
-        // "Ejecutar ahora", un enlace del menú o cerrar la pestaña recargan la
-        // página: sin este aviso, lo cambiado y no guardado se perdía callado.
+        // Salir con cambios sin guardar: un enlace o un botón de tarea abren
+        // nuestro cuadro, con estilo y un texto claro. La recarga y el cierre
+        // de pestaña no se pueden interceptar con un cuadro propio, así que
+        // ahí queda el aviso del navegador (su texto y su aspecto son fijos).
+        var leaveDialog = document.getElementById('confirm-leave');
+        var proceed = null;
+        function askLeave(action) {
+            if (submitting || savebar.hidden) { return false; }
+            proceed = action;
+            var n = refreshDirty();
+            leaveDialog.querySelector('.csa-modal__body p').textContent =
+                (n === 1 ? 'Hay 1 cambio sin guardar' : 'Hay ' + n + ' cambios sin guardar') +
+                ' en esta pantalla. Si sales ahora, se perderán.';
+            leaveDialog.showModal();
+            return true;
+        }
+        leaveDialog.querySelector('[data-csa-confirm]').addEventListener('click', function () {
+            leaveDialog.close();
+            submitting = true;
+            proceed();
+        });
+        document.addEventListener('click', function (e) {
+            var a = e.target.closest('a[href]');
+            if (!a || e.defaultPrevented || a.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+            var url = new URL(a.href, location.href);
+            var samePage = url.origin === location.origin && url.pathname === location.pathname && url.search === location.search;
+            if (samePage || (url.protocol !== 'http:' && url.protocol !== 'https:')) { return; }
+            if (askLeave(function () { location.href = a.href; })) { e.preventDefault(); }
+        });
+        document.querySelectorAll('form[data-cfg-cron-form]').forEach(function (f) {
+            f.addEventListener('submit', function (e) {
+                if (askLeave(function () { f.submit(); })) { e.preventDefault(); }
+            });
+        });
         window.addEventListener('beforeunload', function (e) {
             if (submitting || savebar.hidden) { return; }
             e.preventDefault();
