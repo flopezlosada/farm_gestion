@@ -100,14 +100,13 @@
         /* Fila: control en columna fija, texto siempre en la misma x. */
         .cfg-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--csa-sp-3); padding: var(--csa-sp-2) 0; border-top: 1px solid var(--csa-rule-soft); }
         .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
-        .cfg-row__control { display: flex; align-items: center; min-height: 32px; }
+        .cfg-row__control { display: flex; align-items: center; align-self: start; min-height: 32px; }
         .cfg-row__control .csa-toggle { display: flex; }
         .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-md); color: var(--csa-ink); margin: 0; cursor: pointer; }
         .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
         /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
            regla, para que se lea como parte de la tarea y no como un ajuste más. */
-        .cfg-attached { margin-left: calc(128px + var(--csa-sp-3)); padding-bottom: var(--csa-sp-2); }
-        @media (max-width: 600px) { .cfg-attached { margin-left: var(--csa-sp-6); } }
+        .cfg-attached { margin: 0 0 var(--csa-sp-3); }
         .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; }
         .cfg-row--nested .cfg-row__label { font-size: var(--csa-fs-base); font-weight: 400; }
 
@@ -173,7 +172,7 @@
         .cfg-savebar[hidden] { display: none; }
         .cfg-savebar__text { flex: 1; }
         .cfg-savebar .csa-btn--ghost { color: #fff; border: 1px solid rgba(255, 255, 255, .35); }
-        .cfg-dirty { margin-left: 8px; font-size: var(--csa-fs-xs); font-weight: 500; color: var(--csa-amber); }
+        .cfg-dirty, .cfg-inner-dirty { margin-left: 8px; font-size: var(--csa-fs-xs); font-weight: 500; color: var(--csa-amber); }
     </style>
 {% endblock %}
 
@@ -287,6 +286,13 @@
                                                 <p class="cfg-task__detail">{{ s.last_run.detail }}</p>
                                             {% endif %}
                                             <p class="cfg-task__help">{{ s.help }}</p>
+                                            {# Los ajustes de la tarea viven dentro de su detalle: plegada la
+                                             # tarea, no hay ajustes sueltos que parezcan de otro sitio. #}
+                                            {% if s.attached is not empty %}
+                                                <div class="cfg-attached">
+                                                    {% for a in s.attached %}{{ _self.setting_row(a, { nested: true }) }}{% endfor %}
+                                                </div>
+                                            {% endif %}
                                             <dl class="cfg-facts">
                                                 <div><dt>Cadencia</dt><dd>{{ s.schedule }}</dd></div>
                                                 <div><dt>Última ejecución</dt><dd>
@@ -329,11 +335,6 @@
                                 {% endset %}
                                 <div class="csa-cron{{ s.needs_attention ? ' is-attention' }}" id="task-{{ idsafe }}" data-cfg-task>
                                     {{ _self.setting_row(s, { task_line: task_line }) }}
-                                    {% if s.attached is not empty %}
-                                        <div class="cfg-attached">
-                                            {% for a in s.attached %}{{ _self.setting_row(a, { nested: true }) }}{% endfor %}
-                                        </div>
-                                    {% endif %}
                                 </div>
                             {% endfor %}
                         {% endif %}
@@ -480,7 +481,7 @@
         // tenga alguna coincidencia y, dentro, sólo los ajustes que coinciden.
         function normalize(text) {
             // La marca "● sin guardar" no es del ajuste: no debe dar coincidencias.
-            return text.replace(/● sin guardar/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            return text.replace(/● (ajustes )?sin guardar/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         }
         function applySearch() {
             var q = normalize(search.value.trim());
@@ -497,7 +498,13 @@
                 topic.querySelectorAll('[data-cfg-task]').forEach(function (task) {
                     var match = normalize(task.textContent).indexOf(q) !== -1;
                     task.hidden = !match;
-                    if (match) { hits++; }
+                    if (match) {
+                        hits++;
+                        // Si lo que coincide está en los ajustes de la tarea, se abre.
+                        var details = task.querySelector('details.cfg-task');
+                        var panel = details && details.querySelector('.cfg-attached');
+                        if (panel && normalize(panel.textContent).indexOf(q) !== -1) { details.open = true; }
+                    }
                 });
                 topic.querySelectorAll('[data-cfg-item]').forEach(function (row) {
                     if (row.closest('[data-cfg-task]')) { return; }
@@ -559,6 +566,21 @@
                     mark.textContent = '● sin guardar';
                     label.appendChild(mark);
                 } else if (!isDirty && mark) {
+                    mark.remove();
+                }
+            });
+            // Los ajustes de una tarea van dentro de su detalle plegado: la marca
+            // sube a la línea de la tarea para que un cambio no quede escondido.
+            document.querySelectorAll('details.cfg-task').forEach(function (d) {
+                var label = d.querySelector('.cfg-task__line .cfg-row__label');
+                var mark = label.querySelector('.cfg-inner-dirty');
+                var inner = dirty.some(function (el) { return d.contains(el); });
+                if (inner && !mark) {
+                    mark = document.createElement('span');
+                    mark.className = 'cfg-inner-dirty';
+                    mark.textContent = '● ajustes sin guardar';
+                    label.appendChild(mark);
+                } else if (!inner && mark) {
                     mark.remove();
                 }
             });
