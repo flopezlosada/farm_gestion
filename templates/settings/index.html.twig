@@ -94,7 +94,7 @@
         .cfg-topic + .cfg-topic { margin-top: var(--csa-sp-5); }
         .cfg-topic__title { font-family: var(--csa-serif); font-weight: 400; font-size: var(--csa-fs-2xl); margin: 0 0 4px; }
         .cfg-topic__lead { color: var(--csa-ink-soft); margin: 0; }
-        .cfg-topic .cfg-section { border: 0; padding: 0; letter-spacing: 0; text-transform: none; line-height: var(--csa-lh-snug); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 600; color: var(--csa-ink); margin: var(--csa-sp-5) 0 var(--csa-sp-1); }
+        .cfg-topic .cfg-section { border: 0; padding: 0; letter-spacing: 0; text-transform: none; line-height: var(--csa-lh-snug); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 500; color: var(--csa-ink-soft); margin: var(--csa-sp-5) 0 var(--csa-sp-1); }
         .cfg-topic .cfg-section span { font-weight: 400; color: var(--csa-ink-muted); margin-left: 6px; }
 
         /* Fila: control en columna fija, texto siempre en la misma x. */
@@ -102,14 +102,13 @@
         .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
         .cfg-row__control { display: flex; align-items: center; align-self: start; min-height: 32px; }
         .cfg-row__control .csa-toggle { display: flex; }
-        .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-base); color: var(--csa-ink); margin: 0; cursor: pointer; }
+        .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 400; font-size: var(--csa-fs-base); color: var(--csa-ink); margin: 0; cursor: pointer; }
         .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
         /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
            regla, para que se lea como parte de la tarea y no como un ajuste más. */
         .cfg-attached { margin: 0 0 var(--csa-sp-3); }
         .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; }
-        .cfg-row--nested .cfg-row__label { font-weight: 400; }
-
+        
         /* Ayuda: plegada en todos los ajustes; la flecha, igual que la de las
            tareas, la abre y la cierra. Cada fila ocupa una sola línea. */
         .cfg-row__head { display: flex; align-items: center; gap: var(--csa-sp-3); width: calc(100% + 16px); min-height: 32px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--csa-radius-md); background: none; font: inherit; text-align: left; }
@@ -150,7 +149,7 @@
         .cfg-task__age { font-size: var(--csa-fs-sm); color: var(--csa-ink-muted); min-width: 76px; text-align: right; }
         .cfg-task__chev { color: var(--csa-ink); font-size: 16px; transition: transform var(--csa-t-fast); }
         .cfg-task[open] .cfg-task__chev { transform: rotate(90deg); }
-        .cfg-task .csa-badge { background: none; padding: 0; font-size: var(--csa-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; }
+        .cfg-task .csa-badge { background: none; padding: 0; font-size: var(--csa-fs-sm); font-weight: 400; letter-spacing: 0; text-transform: none; }
         .cfg-task .csa-badge--terracotta { color: #b04e22; }
         .cfg-task .csa-badge--neutral { color: var(--csa-ink-muted); font-weight: 400; }
         .cfg-task__panel { margin-top: var(--csa-sp-3); padding: var(--csa-sp-4); background: var(--csa-surface-alt); border-radius: var(--csa-radius-md); }
@@ -160,7 +159,7 @@
         .cfg-facts { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2) var(--csa-sp-8); margin: 0 0 var(--csa-sp-3); font-size: var(--csa-fs-sm); }
         .cfg-facts div { display: flex; gap: 6px; }
         .cfg-facts dt { color: var(--csa-ink-soft); font-weight: 400; }
-        .cfg-facts dd { margin: 0; color: var(--csa-ink); font-weight: 500; }
+        .cfg-facts dd { margin: 0; color: var(--csa-ink); font-weight: 400; }
         .cfg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-3); }
         .cfg-btn-run { background: var(--csa-surface); color: var(--csa-green); border: 1px solid var(--csa-green); }
         .cfg-btn-run:hover, .cfg-btn-run:focus { background: var(--csa-green); color: #fff; }
