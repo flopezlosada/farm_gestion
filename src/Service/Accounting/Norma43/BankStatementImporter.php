@@ -89,6 +89,7 @@ class BankStatementImporter
                 $fresh[] = new BankStatementLine($account, $movement, $ordinal);
             }
         }
+        $this->assertSettlementsBooked($account, $fresh);
 
         // Una transacción: los movimientos, el extracto, lo ligado y lo anotado, o nada.
         [$linked, $booked] = $this->em->wrapInTransaction(function () use ($statement, $fresh, $by): array {
@@ -100,6 +101,33 @@ class BankStatementImporter
         });
 
         return new BankStatementImport([$statement], \count($fresh), \count($candidates) - \count($fresh), $linked, $file->warnings, $booked);
+    }
+
+    /**
+     * Que cada recibo de liquidación del extracto de una tarjeta tiene ya su traspaso en
+     * el libro: la mitad que entra en la tarjeta, que anota sola la liquidación al subir
+     * el extracto del banco ({@see CardSettlementBooker}). Sin ella el recibo quedaría
+     * suelto y, si el mes se anotó a la antigua (las compras sueltas en el banco), las
+     * compras del PDF se contarían dos veces.
+     *
+     * @param list<BankStatementLine> $fresh Los movimientos nuevos del extracto, aún sin guardar.
+     *
+     * @throws Norma43Exception Si falta el traspaso de algún recibo.
+     */
+    private function assertSettlementsBooked(FinancialAccount $account, array $fresh): void
+    {
+        if (!$account->isCard()) {
+            return;
+        }
+        $receipts = array_values(array_filter($fresh, static fn (BankStatementLine $l): bool => $l->getAmountCents() > 0));
+        foreach ($this->matcher->candidatesFor($receipts) as ['line' => $line, 'candidates' => $candidates]) {
+            if ($candidates === []) {
+                throw new Norma43Exception(sprintf(
+                    'No encuentro en el libro el traspaso del banco a «%s» de %s del %s. Sube antes el extracto del banco de ese mes. Si ese mes lo anotaste a mano, con las compras sueltas en el banco, no subas su PDF: se contarían dos veces.',
+                    $account->getName(), self::money($line->getAmountCents()), $line->getOperationDate()->format('d/m/Y'),
+                ));
+            }
+        }
     }
 
     /**
