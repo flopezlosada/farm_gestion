@@ -15,6 +15,7 @@ use App\Service\Accounting\Norma43\BankStatementImporter;
 use App\Service\Accounting\Norma43\BankStatementReader;
 use App\Service\Accounting\Norma43\CardStatementPdfReader;
 use App\Service\Accounting\Norma43\Norma43Exception;
+use App\Service\Accounting\Norma43\Norma43File;
 use App\Service\Accounting\Norma43\StatementReviewer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -427,6 +428,77 @@ class BankStatementImporterTest extends KernelTestCase
         $this->assertSame(0, $import->booked);
         $this->em->clear();
         $this->assertNull($this->em->getRepository(BankStatementLine::class)->findOneBy(['account' => $bank->getId()])->getEntry());
+    }
+
+    /**
+     * Subir el PDF de la tarjeta antes que el extracto del banco: el recibo de la
+     * liquidación no tiene su traspaso en el libro, se rechaza y no se guarda nada.
+     */
+    public function testElPdfDeLaTarjetaSinElBancoSubidoSeRechaza(): void
+    {
+        $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+
+        try {
+            $this->importer()->import($this->cardPdf('246,90'), $card, 'tarjeta.pdf', null);
+            $this->fail('Tendría que rechazar el PDF.');
+        } catch (Norma43Exception $e) {
+            $this->assertStringContainsString('Sube antes el extracto del banco', $e->getMessage());
+            $this->assertStringContainsString('246,90', $e->getMessage());
+        }
+        $this->em->clear();
+        $this->assertSame(0, $this->em->getRepository(BankStatement::class)->count(['account' => $card->getId()]));
+        $this->assertSame(0, $this->em->getRepository(BankStatementLine::class)->count(['account' => $card->getId()]));
+    }
+
+    /**
+     * Un mes anotado a la antigua (compras sueltas en el banco): el banco no hizo el
+     * traspaso, así que el PDF de la tarjeta se rechaza en vez de duplicar las compras.
+     */
+    public function testElPdfDeUnMesAnotadoALaAntiguaSeRechaza(): void
+    {
+        [$bank, $number] = $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+        $this->transferCategory();
+        $this->entry($bank, $this->category(), '2091-10-05', '-100.00', 'FERRETERIA PAGO CON TARJETA');
+        $this->em->flush();
+        $this->import($bank, N43::file(N43::account('9999', '0001', $number, '911001', '911031', 100000, [
+            ['911005', -24690, ['TARJETA TJ MIXTA PERSON']],
+        ])));
+
+        $this->expectException(Norma43Exception::class);
+        $this->expectExceptionMessage('no subas su PDF');
+        $this->importer()->import($this->cardPdf('246,90'), $this->em->find(FinancialAccount::class, $card->getId()), 'tarjeta.pdf', null);
+    }
+
+    /**
+     * El primer PDF de una tarjeta sin liquidación anterior (saldo 0 y sólo compras) no
+     * tiene recibo que buscar: se sube aunque el banco no se haya subido.
+     */
+    public function testElPdfSinReciboNoNecesitaElBanco(): void
+    {
+        $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+
+        $import = $this->importer()->import(
+            CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', '0,00', [
+                ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '82,89'],
+            ])),
+            $card,
+            'tarjeta.pdf',
+            null,
+        );
+
+        $this->assertSame(1, $import->added);
+    }
+
+    /** El PDF de la tarjeta del periodo de los otros tests, con su recibo de liquidación. */
+    private function cardPdf(string $receipt): Norma43File
+    {
+        return CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', $receipt, [
+            ['04/10/2091', 'RECIBO LIQUIDACIÓN ANTERIOR', '', '09900003', $receipt, '0,00'],
+            ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '82,89'],
+        ]));
     }
 
     /** Una tarjeta con el concepto con que el banco la cobra. */
