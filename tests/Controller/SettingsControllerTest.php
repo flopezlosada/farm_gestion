@@ -87,14 +87,13 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::EMAIL_VOLUNTEERING)));
         $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::VOLUNTEERING_ESCALATION_HOURS)));
 
-        // Cada tema sale una sola vez en el menú, enlazado a su ancla.
-        $this->assertCount(1, $crawler->filter('.cfg-nav a[href="#reparto"]'));
+        // Cada tema tiene su enlace en el menú lateral, enlazado a su ancla.
+        $this->assertCount(1, $crawler->filter('.csa-sidebar a[href="/gestion/settings/#reparto"]'));
     }
 
     /**
-     * Una tarea que falló pide atención: sale en el aviso de la cabecera con
-     * enlace a su tema, su tema lleva el punto en el menú y su detalle viene
-     * abierto. Que lo que falla no quede escondido tras un clic es la razón de
+     * Una tarea que falló pide atención: sale por su nombre en el aviso de la
+     * cabecera, con enlace a su tema, y su detalle viene abierto. Que lo que falla no quede escondido tras un clic es la razón de
      * ser de la pantalla.
      */
     public function testFailedTaskIsFlaggedInHeaderMenuAndOpenDetail(): void
@@ -106,8 +105,11 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $crawler = $client->request('GET', '/gestion/settings/');
 
         $this->assertResponseIsSuccessful();
-        $this->assertCount(1, $crawler->filter('.cfg-health a[href="#reparto"]'), 'El aviso de cabecera enlaza al tema de la tarea.');
-        $this->assertCount(1, $crawler->filter('.cfg-nav a[href="#reparto"] .cfg-nav__alert'));
+        // El aviso nombra la TAREA, no sólo su tema: con los temas a secas no se
+        // sabía cuál mirar.
+        $alert = $crawler->filter('.cfg-health a[href="#reparto"]');
+        $this->assertCount(1, $alert, 'El aviso de cabecera enlaza al tema de la tarea.');
+        $this->assertSame(AppSettings::BOOLEANS[AppSettings::CRON_GENERATE_WEEKLY_DELIVERY]['label'], trim($alert->text()));
         $this->assertCount(1, $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY)->filter('details[open]'));
         $this->assertContains('Falló', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
     }

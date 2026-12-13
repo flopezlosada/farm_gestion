@@ -68,24 +68,16 @@
         /* `hidden` pierde contra cualquier `display` del autor: sin esto, el
            buscador no lograba ocultar las filas (que son grid). */
         .cfg-layout [hidden] { display: none !important; }
-        .cfg-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: var(--csa-sp-8); align-items: start; max-width: 1180px; }
-        @media (max-width: 900px) { .cfg-layout { grid-template-columns: minmax(0, 1fr); gap: var(--csa-sp-5); } }
-
-        /* Temas: una lista vertical cabe siempre, también en el móvil, donde
-           las pestañas en fila ocupaban seis renglones. */
-        .cfg-nav { position: sticky; top: calc(var(--csa-topbar-h) + var(--csa-sp-4)); }
-        @media (max-width: 900px) { .cfg-nav { position: static; } }
-        .cfg-search { width: 100%; padding: 9px 12px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); font: inherit; font-size: 16px; color: var(--csa-ink); margin-bottom: var(--csa-sp-3); }
+        .cfg-layout { max-width: 960px; }
+        .cfg-search { width: 100%; padding: 10px 14px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); font: inherit; font-size: 16px; color: var(--csa-ink); margin-bottom: var(--csa-sp-5); }
         .cfg-search:focus { outline: 2px solid var(--csa-green); outline-offset: 1px; }
-        .cfg-nav ul { list-style: none; margin: 0; padding: 0; }
-        @media (max-width: 900px) { .cfg-nav ul { display: flex; flex-wrap: wrap; gap: 4px; } }
-        .cfg-nav__link { display: flex; align-items: center; justify-content: space-between; gap: var(--csa-sp-2); padding: 8px 12px; border: 1px solid transparent; border-radius: var(--csa-radius-md); color: var(--csa-ink-soft); text-decoration: none; }
-        .cfg-nav__link:hover, .cfg-nav__link:focus { background: var(--csa-surface-alt); color: var(--csa-ink); text-decoration: none; }
-        .cfg-nav__link.is-active { background: var(--csa-surface); color: var(--csa-ink); font-weight: 600; border-color: var(--csa-rule); box-shadow: var(--csa-shadow-sm); }
-        .cfg-nav__count { font-size: var(--csa-fs-xs); color: var(--csa-ink-muted); font-weight: 400; }
-        .cfg-nav__alert { width: 8px; height: 8px; border-radius: 50%; background: var(--csa-terracotta); flex: none; }
 
-        .cfg-health { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2); align-items: center; padding: 12px 16px; border: 1px solid var(--csa-terracotta-soft); background: #fff8f4; border-radius: var(--csa-radius-md); margin-bottom: var(--csa-sp-5); }
+
+        .cfg-health__title { margin: 0 0 var(--csa-sp-2); font-weight: 600; color: #b04e22; }
+        .cfg-health__list { margin: 0; padding-left: var(--csa-sp-5); }
+        .cfg-health__list li { margin: 2px 0; }
+        .cfg-health__why { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); }
+        .cfg-health { padding: 12px 16px; border: 1px solid var(--csa-terracotta-soft); background: #fff8f4; border-radius: var(--csa-radius-md); margin-bottom: var(--csa-sp-5); }
         .cfg-health a { color: #b04e22; font-weight: 500; }
 
         .cfg-topic { background: var(--csa-surface); border: 1px solid var(--csa-rule); border-top: 2px solid var(--csa-green); border-radius: var(--csa-radius-lg); padding: var(--csa-sp-6) var(--csa-sp-8); }
@@ -178,7 +170,7 @@
 
 {% block csa_main %}
 
-    {{ csa.page_header('Administración', 'Configuración', 'Elige un tema o busca un ajuste por su nombre.') }}
+    {{ csa.page_header(null, 'Configuración', 'Elige un tema en el menú lateral o busca un ajuste por su nombre.') }}
 
     {# Salida de la última ejecución manual de un cron (se muestra una sola vez). #}
     {% if cron_output %}
@@ -217,33 +209,24 @@
     {% set attention_total = attention|reduce((sum, t) => sum + t.attention, 0) %}
 
     <div class="cfg-layout">
-        <nav class="cfg-nav" aria-label="Temas de configuración">
-            <input type="search" class="cfg-search" placeholder="Buscar un ajuste…" aria-label="Buscar un ajuste" data-cfg-search>
-            <ul>
-                {% for t in topics %}
-                    <li>
-                        <a class="cfg-nav__link{{ loop.first ? ' is-active' }}" href="#{{ t.topic.value }}" data-cfg-topic-link="{{ t.topic.value }}">
-                            {{ t.topic.label }}
-                            {% if t.attention > 0 %}
-                                <span class="cfg-nav__alert" title="{{ t.attention }} tarea(s) piden atención"></span>
-                            {% else %}
-                                <span class="cfg-nav__count">{{ t.count }}</span>
-                            {% endif %}
-                        </a>
-                    </li>
-                {% endfor %}
-            </ul>
-        </nav>
+        <input type="search" class="cfg-search" placeholder="Buscar un ajuste en todos los temas…" aria-label="Buscar un ajuste" data-cfg-search>
 
         <div>
+            {# Nombra CADA tarea y por qué: con sólo los temas no se sabía cuál
+             # mirar. El enlace abre su tema y baja hasta ella. #}
             {% if attention_total > 0 %}
                 <div class="cfg-health" role="status">
-                    {{ csa.badge(attention_total ~ (attention_total == 1 ? ' tarea pide' : ' tareas piden') ~ ' atención', 'terracotta') }}
-                    <span>en
+                    <p class="cfg-health__title">{{ attention_total == 1 ? 'Una tarea pide atención' : attention_total ~ ' tareas piden atención' }}</p>
+                    <ul class="cfg-health__list">
                         {% for t in attention %}
-                            <a href="#{{ t.topic.value }}" data-cfg-topic-link="{{ t.topic.value }}">{{ t.topic.label }}</a>{{ not loop.last ? ', ' }}
+                            {% for task in t.tasks|filter(task => task.needs_attention) %}
+                                <li>
+                                    <a href="#{{ t.topic.value }}" data-cfg-topic-link="{{ t.topic.value }}" data-cfg-scroll="task-{{ task.name|replace({'.': '_'}) }}">{{ task.label }}</a>
+                                    <span class="cfg-health__why">· {{ task.overdue ? 'fuera de plazo' : states[task.state].label|default(task.state)|lower }}{{ task.last_run ? ', ' ~ task.last_run.age }} · {{ t.topic.label }}</span>
+                                </li>
+                            {% endfor %}
                         {% endfor %}
-                    </span>
+                    </ul>
                 </div>
             {% endif %}
 
@@ -331,7 +314,7 @@
                                         <p class="cfg-warn">{{ csa.badge('Depende de «' ~ dependency ~ '», que está apagada', 'ochre') }}</p>
                                     {% endfor %}
                                 {% endset %}
-                                <div class="csa-cron" data-cfg-task>
+                                <div class="csa-cron" id="task-{{ idsafe }}" data-cfg-task>
                                     {{ _self.setting_row(s, { task_line: task_line }) }}
                                     {% if s.attached is not empty %}
                                         <div class="cfg-attached">
@@ -413,7 +396,8 @@
         var form = document.querySelector('[data-cfg-form]');
         if (!form) { return; }
         var topics = Array.prototype.slice.call(document.querySelectorAll('[data-cfg-topic]'));
-        var links = Array.prototype.slice.call(document.querySelectorAll('.cfg-nav [data-cfg-topic-link]'));
+        // Los temas viven en el menú lateral (grupo Configuración).
+        var links = Array.prototype.slice.call(document.querySelectorAll('.csa-sidebar [data-cfg-topic-link]'));
         var search = document.querySelector('[data-cfg-search]');
         var empty = document.querySelector('[data-cfg-empty]');
         var savebar = document.querySelector('[data-cfg-savebar]');
@@ -430,7 +414,7 @@
                 slug = topics[0].dataset.cfgTopic;
             }
             topics.forEach(function (t) { t.hidden = t.dataset.cfgTopic !== slug; });
-            links.forEach(function (a) { a.classList.toggle('is-active', a.dataset.cfgTopicLink === slug); });
+            links.forEach(function (a) { a.classList.toggle('csa-sidebar__link--active', a.dataset.cfgTopicLink === slug); });
             document.querySelectorAll('form[data-cfg-form], form[data-cfg-cron-form]').forEach(function (f) {
                 f.action = f.action.split('#')[0] + '#' + slug;
             });
@@ -443,6 +427,12 @@
             if (search.value) { search.value = ''; applySearch(); }
             history.replaceState(null, '', '#' + link.dataset.cfgTopicLink);
             showTopic(link.dataset.cfgTopicLink);
+            var target = link.dataset.cfgScroll && document.getElementById(link.dataset.cfgScroll);
+            if (target) {
+                var details = target.querySelector('details');
+                if (details) { details.open = true; }
+                target.scrollIntoView({ block: 'center' });
+            }
         });
         showTopic(location.hash.slice(1));
         // Atrás/adelante del navegador, o un enlace de otra pantalla a #tema.
@@ -499,7 +489,7 @@
                 topic.hidden = hits === 0;
                 any = any || hits > 0;
             });
-            links.forEach(function (a) { a.classList.remove('is-active'); });
+            links.forEach(function (a) { a.classList.remove('csa-sidebar__link--active'); });
             empty.hidden = any;
             clampHelp(document);
         }

@@ -45,6 +45,24 @@ enum SettingsTopic: string
     }
 
     /**
+     * Icono (Font Awesome 4) del tema en el menú lateral.
+     */
+    public function icon(): string
+    {
+        return match ($this) {
+            self::General => 'fa-cog',
+            self::Partners => 'fa-address-card-o',
+            self::Delivery => 'fa-truck',
+            self::Volunteering => 'fa-handshake-o',
+            self::Accounting => 'fa-book',
+            self::Staff => 'fa-clock-o',
+            self::ConsumerGroup => 'fa-shopping-basket',
+            self::Hostel => 'fa-bed',
+            self::Obligations => 'fa-calendar-check-o',
+        };
+    }
+
+    /**
      * Una línea bajo el título del tema: de qué va, para quien llega sin saber
      * en qué tema buscar.
      */

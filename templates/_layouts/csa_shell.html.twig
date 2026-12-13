@@ -283,6 +283,23 @@
                         </div>
                     {% endif %}
 
+                    {# Configuración: sólo ROLE_ADMIN. Un enlace por tema; en la propia
+                     # pantalla los resuelve su JavaScript sin recargar (data-cfg-topic-link),
+                     # y desde cualquier otra llevan al tema por el ancla. #}
+                    {% if is_granted('ROLE_ADMIN') %}
+                        <div class="csa-navgroup{{ route == 'settings_index' ? '' : sec_collapsed }}">
+                            <button type="button" class="csa-navgroup__head">Configuración <i class="csa-navgroup__chev fa fa-chevron-down" aria-hidden="true"></i></button>
+                            <div class="csa-navgroup__items">
+                                {% for topic in enum_cases('App\\Service\\SettingsTopic') %}
+                                    <a href="{{ path('settings_index') }}#{{ topic.value }}" class="csa-sidebar__link" data-cfg-topic-link="{{ topic.value }}">
+                                        <i class="csa-sidebar__icon fa {{ topic.icon }}"></i>
+                                        <span>{{ topic.label }}</span>
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
                     {# Administración: sólo ROLE_ADMIN, así que para los gestores no-admin
                      # el menú no cambia. #}
                     {% if is_granted('ROLE_ADMIN') %}
@@ -291,8 +308,6 @@
                             <div class="csa-navgroup__items">
                                 {{ _self.nav_link('Usuarias', path('user'), 'fa-users',
                                    route starts with 'user') }}
-                                {{ _self.nav_link('Configuración', path('settings_index'), 'fa-sliders',
-                                   (route starts with 'settings') and not (route starts with 'settings_diagnostics')) }}
                                 {{ _self.nav_link('Diagnóstico de envíos', path('settings_diagnostics'), 'fa-paper-plane',
                                    route starts with 'settings_diagnostics') }}
                                 {{ _self.nav_link('Registro de avisos', path('notification_log_index'), 'fa-history',
