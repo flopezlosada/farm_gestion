@@ -35,7 +35,8 @@ use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Los extractos del banco, en Norma 43 o en la hoja de Excel de la banca online: se suben, se guardan sus movimientos y se cuadran
+ * Los extractos del banco, en Norma 43 o en la hoja de Excel de la banca online, y los
+ * de la tarjeta en el PDF de liquidación: se suben, se guardan sus movimientos y se cuadran
  * con el libro. El banco es la fuente de los movimientos de una cuenta de banco; aquí se
  * ve qué movimientos le faltan al libro y qué apuntes no trae el banco.
  *
@@ -345,7 +346,7 @@ class BankStatementController extends AbstractController
     {
         $upload = $request->files->get('file');
         if (!$upload instanceof UploadedFile) {
-            return ['', '', 'Elige el fichero del extracto (Norma 43 o la hoja de Excel del banco).'];
+            return ['', '', 'Elige el fichero del extracto (Norma 43 u hoja de Excel del banco, o el PDF de la tarjeta).'];
         }
         if (!$upload->isValid() || $upload->getSize() > self::MAX_BYTES) {
             return ['', '', 'El fichero no ha llegado bien o pasa de 2 MB: un extracto de un mes ocupa mucho menos.'];
