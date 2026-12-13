@@ -102,13 +102,13 @@
         .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
         .cfg-row__control { display: flex; align-items: center; align-self: start; min-height: 32px; }
         .cfg-row__control .csa-toggle { display: flex; }
-        .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-md); color: var(--csa-ink); margin: 0; cursor: pointer; }
+        .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-base); color: var(--csa-ink); margin: 0; cursor: pointer; }
         .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
         /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
            regla, para que se lea como parte de la tarea y no como un ajuste más. */
         .cfg-attached { margin: 0 0 var(--csa-sp-3); }
         .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; }
-        .cfg-row--nested .cfg-row__label { font-size: var(--csa-fs-base); font-weight: 400; }
+        .cfg-row--nested .cfg-row__label { font-weight: 400; }
 
         /* Ayuda: plegada en todos los ajustes; la flecha, igual que la de las
            tareas, la abre y la cierra. Cada fila ocupa una sola línea. */
@@ -116,7 +116,7 @@
         button.cfg-row__head { cursor: pointer; }
         button.cfg-row__head:hover, button.cfg-row__head:focus-visible { background: var(--csa-surface-alt); }
         .cfg-row__head .cfg-row__label { margin-right: auto; cursor: inherit; }
-        .cfg-chev { flex: none; color: var(--csa-ink); font-size: 20px; line-height: 1; transition: transform var(--csa-t-fast); }
+        .cfg-chev { flex: none; color: var(--csa-ink); font-size: 16px; line-height: 1; transition: transform var(--csa-t-fast); }
         [aria-expanded="true"] > .cfg-chev { transform: rotate(90deg); }
         .cfg-help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); margin: 4px 0 0; max-width: 72ch; }
 
@@ -148,7 +148,7 @@
         @media (max-width: 700px) { .cfg-task__line { flex-wrap: wrap; } .cfg-task__state { min-width: 0; text-align: left; } }
         .cfg-task__state { min-width: 226px; text-align: right; }
         .cfg-task__age { font-size: var(--csa-fs-sm); color: var(--csa-ink-muted); min-width: 76px; text-align: right; }
-        .cfg-task__chev { color: var(--csa-ink); font-size: 20px; transition: transform var(--csa-t-fast); }
+        .cfg-task__chev { color: var(--csa-ink); font-size: 16px; transition: transform var(--csa-t-fast); }
         .cfg-task[open] .cfg-task__chev { transform: rotate(90deg); }
         .cfg-task .csa-badge { background: none; padding: 0; font-size: var(--csa-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; }
         .cfg-task .csa-badge--terracotta { color: #b04e22; }
