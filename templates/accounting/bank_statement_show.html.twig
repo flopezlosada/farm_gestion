@@ -48,7 +48,8 @@
     {{ csa.page_header(
         'Contabilidad · Extractos',
         s.account.name ~ ': del ' ~ s.from|date('d/m/Y') ~ ' al ' ~ s.to|date('d/m/Y'),
-        'Lo que dice el banco frente a lo que dice el libro, tal como está hoy. Si anotas o ligas algo, vuelve aquí: el cuadre se recalcula.'
+        'Lo que dice el banco frente a lo que dice el libro, tal como está hoy. Si anotas o ligas algo, vuelve aquí: el cuadre se recalcula.',
+        { help: ['contabilidad', s.account.card ? 'tarjeta' : 'extractos', 'Ayuda: cómo leer el cuadre'] }
     ) }}
 
     {# ============ SALDOS ============ #}

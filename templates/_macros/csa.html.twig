@@ -277,7 +277,11 @@
  #   accent  sky | green | plum | ochre
  #}
 {% macro page_header(kicker = null, title = '', lead = null, opts = {}) %}
+    {#- opts.help: [sección, ancla, etiqueta] de la guía, para un «?» junto al título en
+     # las pantallas sin barra de botones donde ponerlo. -#}
+    {%- import _self as csa -%}
     {%- set icon = opts.icon|default(null) -%}
+    {%- set help = opts.help|default(null) -%}
     {%- set accent = opts.accent|default(null) -%}
     <div class="csa-page-header{{ icon ? ' csa-page-header--marked' : '' }}{{ accent ? ' csa-page-header--' ~ accent : '' }}">
         {% if icon %}
@@ -285,7 +289,7 @@
         {% endif %}
         <div class="csa-page-header__text">
             {% if kicker %}<div class="csa-kicker">{{ kicker }}</div>{% endif %}
-            <h1>{{ title }}</h1>
+            <h1>{{ title }}{% if help %} {{ csa.help(help[0], help[1] ?? null, help[2] ?? 'Ver la guía de ayuda') }}{% endif %}</h1>
             {% if lead %}<div class="csa-lead">{{ lead }}</div>{% endif %}
         </div>
     </div>

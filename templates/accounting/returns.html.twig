@@ -38,7 +38,7 @@
 {% block csa_main %}
 <div class="prl">
 
-    {{ csa.page_header('Contabilidad · Remesas', 'Recibos devueltos', 'Un recibo devuelto es una deuda de esa persona hasta que se decide qué se hace: volver a cobrárselo en una remesa, enlazar lo que pagó por otro lado, o cerrarlo porque no se debía o se da por perdido. El libro no cambia: la devolución ya la trae el banco.') }}
+    {{ csa.page_header('Contabilidad · Remesas', 'Recibos devueltos', 'Un recibo devuelto es una deuda de esa persona hasta que se decide qué se hace: volver a cobrárselo en una remesa, enlazar lo que pagó por otro lado, o cerrarlo porque no se debía o se da por perdido. El libro no cambia: la devolución ya la trae el banco.', { help: ['contabilidad', 'remesa', 'Ayuda: la remesa y los recibos devueltos'] }) }}
 
     <div class="prl-table-wrap">
         {% if returns is empty %}

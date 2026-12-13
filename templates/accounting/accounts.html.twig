@@ -55,6 +55,8 @@
         {% if is_granted('ROLE_GESTION_CONTABILIDAD_EDIT') %}
             <a href="{{ path('accounting_account_new') }}" class="prl-btn prl-btn--primary"><i class="fa fa-plus"></i> Nueva cuenta</a>
         {% endif %}
+        {{ csa.help('contabilidad', 'cajas', 'Ayuda: el efectivo y el arqueo') }}
+        {{ csa.help('contabilidad', 'tarjeta', 'Ayuda: la tarjeta') }}
     </div>
 
     <div class="prl-table-wrap">
