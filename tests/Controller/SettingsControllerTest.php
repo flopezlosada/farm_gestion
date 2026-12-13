@@ -93,8 +93,9 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
     /**
      * Una tarea que falló pide atención: el aviso de cabecera enlaza a su tema
-     * y, dentro, la tarea lleva fondo propio y el detalle abierto. Que lo que falla no quede escondido tras un clic es la razón de
-     * ser de la pantalla.
+     * y, dentro, la tarea lleva fondo propio. El detalle va plegado como el
+     * de las demás: con 20 tareas a la vez, abrirlas todas hacía la pantalla
+     * inmanejable.
      */
     public function testFailedTaskIsFlaggedInHeaderMenuAndOpenDetail(): void
     {
@@ -106,10 +107,10 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
         $this->assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('.cfg-health a[href="#reparto"]'), 'El aviso de cabecera enlaza al tema de la tarea.');
-        // La tarea se señala en su sitio, con fondo propio y el detalle abierto.
+        // La tarea se señala en su sitio, con fondo propio.
         $block = $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY);
         $this->assertStringContainsString('is-attention', (string) $block->attr('class'));
-        $this->assertCount(1, $block->filter('details[open]'));
+        $this->assertCount(0, $block->filter('details[open]'), 'El detalle va plegado de salida.');
         $this->assertContains('Falló', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
     }
 

@@ -54,7 +54,7 @@
                 <div class="cfg-row__head">
                     <label class="cfg-row__label" for="cfg-{{ s.name }}">{{ s.label }}</label>
                     {% if s.help %}
-                        <button type="button" class="cfg-info" data-cfg-info aria-expanded="false" aria-label="Ver la explicación de «{{ s.label }}»">?</button>
+                        <button type="button" class="cfg-chev" data-cfg-info aria-expanded="false" aria-label="Ver la explicación de «{{ s.label }}»">▸</button>
                     {% endif %}
                 </div>
                 {% if s.help %}<p class="cfg-help" data-cfg-help hidden>{{ s.help }}</p>{% endif %}
@@ -105,11 +105,12 @@
         .cfg-row--nested { border-top: 0; padding: var(--csa-sp-2) 0 0; grid-template-columns: 104px minmax(0, 1fr); }
         .cfg-row--nested .cfg-row__label { font-size: var(--csa-fs-base); }
 
-        /* Ayuda: plegada en todos los ajustes; el «?» junto al nombre la abre
-           y la cierra. Cada fila ocupa una sola línea. */
-        .cfg-row__head { display: flex; align-items: center; gap: var(--csa-sp-2); }
-        .cfg-info { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--csa-rule); border-radius: 50%; background: var(--csa-surface); color: var(--csa-ink-muted); font: inherit; font-size: 11px; line-height: 1; cursor: pointer; }
-        .cfg-info:hover, .cfg-info[aria-expanded="true"] { border-color: var(--csa-green); color: var(--csa-green); }
+        /* Ayuda: plegada en todos los ajustes; la flecha, igual que la de las
+           tareas, la abre y la cierra. Cada fila ocupa una sola línea. */
+        .cfg-row__head { display: flex; align-items: baseline; gap: var(--csa-sp-3); }
+        .cfg-row__head .cfg-row__label { margin-right: auto; }
+        .cfg-chev { flex: none; border: 0; background: none; padding: 0 2px; color: var(--csa-ink-muted); font-size: 11px; line-height: 1; cursor: pointer; transition: transform var(--csa-t-fast); }
+        .cfg-chev[aria-expanded="true"] { transform: rotate(90deg); }
         .cfg-help { color: var(--csa-ink-soft); font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); margin: 4px 0 0; max-width: 72ch; }
 
         .cfg-num { display: inline-flex; align-items: center; gap: 6px; }
@@ -259,11 +260,10 @@
                             {% for s in t.tasks %}
                                 {% set idsafe = s.name|replace({'.': '_'}) %}
                                 {% set st = states[s.state]|default({ label: s.state, tone: 'neutral' }) %}
-                                {# La línea de la tarea es el resumen de un <details>: se abre
-                                 # sola cuando pide atención, para que lo que falla no quede
-                                 # escondido tras un clic. #}
+                                {# La línea de la tarea es el resumen de un <details>, plegado
+                                 # de salida; si pide atención se nota por su fondo. #}
                                 {% set task_line %}
-                                    <details class="cfg-task"{{ s.needs_attention ? ' open' }}>
+                                    <details class="cfg-task">
                                         <summary class="cfg-task__line">
                                             {# Un <span> y no un <label>: dentro del resumen, un clic en
                                              # el nombre para abrir el detalle encendería la tarea. #}
