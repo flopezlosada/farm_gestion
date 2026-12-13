@@ -100,7 +100,8 @@
         /* Fila: control en columna fija, texto siempre en la misma x. */
         .cfg-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--csa-sp-3); padding: var(--csa-sp-2) 0; border-top: 1px solid var(--csa-rule-soft); }
         .cfg-section + .cfg-row, .cfg-section + .csa-cron > .cfg-row { border-top: 0; }
-        .cfg-row__control { padding-top: 2px; }
+        .cfg-row__control { display: flex; align-items: center; min-height: 32px; }
+        .cfg-row__control .csa-toggle { display: flex; }
         .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 500; font-size: var(--csa-fs-md); color: var(--csa-ink); margin: 0; cursor: pointer; }
         .cfg-row__wide { margin-top: var(--csa-sp-2); width: 100%; }
         /* Ajuste que gobierna una tarea: va dentro de ella, sangrado y sin
@@ -112,7 +113,7 @@
 
         /* Ayuda: plegada en todos los ajustes; la flecha, igual que la de las
            tareas, la abre y la cierra. Cada fila ocupa una sola línea. */
-        .cfg-row__head { display: flex; align-items: center; gap: var(--csa-sp-3); width: calc(100% + 16px); margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--csa-radius-md); background: none; font: inherit; text-align: left; }
+        .cfg-row__head { display: flex; align-items: center; gap: var(--csa-sp-3); width: calc(100% + 16px); min-height: 32px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--csa-radius-md); background: none; font: inherit; text-align: left; }
         button.cfg-row__head { cursor: pointer; }
         button.cfg-row__head:hover, button.cfg-row__head:focus-visible { background: var(--csa-surface-alt); }
         .cfg-row__head .cfg-row__label { margin-right: auto; cursor: inherit; }
@@ -139,9 +140,10 @@
            izquierda, sin tener que leer las insignias para encontrarla. */
         .csa-cron.is-attention { border-left: 3px solid var(--csa-terracotta); padding-left: var(--csa-sp-3); margin-left: calc(-1 * var(--csa-sp-3) - 3px); }
         .cfg-task { margin: 0; }
-        .cfg-task__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--csa-sp-3); cursor: pointer; list-style: none; }
+        .cfg-task__line { display: flex; flex-wrap: wrap; align-items: center; min-height: 32px; gap: 4px var(--csa-sp-3); cursor: pointer; list-style: none; }
         .cfg-task__line::-webkit-details-marker { display: none; }
         .cfg-task__line .cfg-row__label { margin-right: auto; }
+        .cfg-task__state { min-width: 210px; text-align: right; }
         .cfg-task__age { font-size: var(--csa-fs-sm); color: var(--csa-ink-muted); min-width: 88px; text-align: right; }
         .cfg-task__chev { color: var(--csa-ink); font-size: 20px; transition: transform var(--csa-t-fast); }
         .cfg-task[open] .cfg-task__chev { transform: rotate(90deg); }
@@ -273,7 +275,7 @@
                                             {# Un <span> y no un <label>: dentro del resumen, un clic en
                                              # el nombre para abrir el detalle encendería la tarea. #}
                                             <span class="cfg-row__label">{{ s.label }}</span>
-                                            <span>
+                                            <span class="cfg-task__state">
                                                 {{ csa.badge(st.label, st.tone) }}
                                                 {% if s.overdue %} · {{ csa.badge('Fuera de plazo', 'terracotta') }}{% endif %}
                                             </span>
