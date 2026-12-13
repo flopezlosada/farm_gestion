@@ -92,8 +92,8 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
     }
 
     /**
-     * Una tarea que falló pide atención: sale por su nombre en el aviso de la
-     * cabecera, con enlace a su tema, y su detalle viene abierto. Que lo que falla no quede escondido tras un clic es la razón de
+     * Una tarea que falló pide atención: el aviso de cabecera enlaza a su tema
+     * y, dentro, la tarea lleva fondo propio y el detalle abierto. Que lo que falla no quede escondido tras un clic es la razón de
      * ser de la pantalla.
      */
     public function testFailedTaskIsFlaggedInHeaderMenuAndOpenDetail(): void
@@ -105,12 +105,11 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $crawler = $client->request('GET', '/gestion/settings/');
 
         $this->assertResponseIsSuccessful();
-        // El aviso nombra la TAREA, no sólo su tema: con los temas a secas no se
-        // sabía cuál mirar.
-        $alert = $crawler->filter('.cfg-health a[href="#reparto"]');
-        $this->assertCount(1, $alert, 'El aviso de cabecera enlaza al tema de la tarea.');
-        $this->assertSame(AppSettings::BOOLEANS[AppSettings::CRON_GENERATE_WEEKLY_DELIVERY]['label'], trim($alert->text()));
-        $this->assertCount(1, $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY)->filter('details[open]'));
+        $this->assertCount(1, $crawler->filter('.cfg-health a[href="#reparto"]'), 'El aviso de cabecera enlaza al tema de la tarea.');
+        // La tarea se señala en su sitio, con fondo propio y el detalle abierto.
+        $block = $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY);
+        $this->assertStringContainsString('is-attention', (string) $block->attr('class'));
+        $this->assertCount(1, $block->filter('details[open]'));
         $this->assertContains('Falló', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
     }
 
