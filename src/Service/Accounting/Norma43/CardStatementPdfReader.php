@@ -180,16 +180,28 @@ class CardStatementPdfReader
                 $opening = self::cents($balance !== '' ? $balance : $m[3]);
                 continue;
             }
+            if ($opening === null) {
+                throw self::openingMissing();
+            }
             if ($balance === '') {
                 throw new Norma43Exception(sprintf('La línea «%s» no trae importe y saldo.', mb_substr($line, 0, 80)));
             }
             $rows[] = [self::date($m[1], 'd/m/Y'), $texts, self::cents($m[3]), self::cents($balance), $line];
         }
         if ($opening === null) {
-            throw new Norma43Exception(sprintf('No encuentro la línea «%s»: sin ella no se sabe con qué saldo empieza.', self::OPENING));
+            throw self::openingMissing();
         }
 
         return [$opening, $rows];
+    }
+
+    /**
+     * El error de un PDF sin la línea del saldo anterior. Se da en cuanto aparece un
+     * movimiento sin haberla visto: así no se confunde con una línea mal leída.
+     */
+    private static function openingMissing(): Norma43Exception
+    {
+        return new Norma43Exception(sprintf('No encuentro la línea «%s»: sin ella no se sabe con qué saldo empieza.', self::OPENING));
     }
 
     /**
