@@ -401,9 +401,7 @@
     {% endfor %}
 
     {# Aviso propio al salir con cambios sin guardar desde un enlace o un botón
-     # de tarea. El cuadro nativo del navegador (recarga o cierre de pestaña)
-     # no admite ni estilo ni texto, por eso esos dos caminos se interceptan
-     # antes. El número de cambios lo escribe el script. #}
+     # de tarea. El número de cambios lo escribe el script. #}
     {{ csa.confirm_dialog('confirm-leave', {
         variant: 'warning',
         title: 'Hay cambios sin guardar',
@@ -527,6 +525,27 @@
             var label = row && row.querySelector('.cfg-row__label');
             return label ? label : null;
         }
+        // Borrador: lo editado y no guardado sobrevive a una recarga (F5) dentro
+        // de la pestaña. El cuadro nativo de «¿salir?» no admite estilo ni texto,
+        // y conservar los cambios es mejor que preguntar por ellos.
+        var DRAFT_KEY = 'cfg-settings-draft';
+        function saveDraft(dirty) {
+            try {
+                if (dirty.length === 0) { sessionStorage.removeItem(DRAFT_KEY); return; }
+                var draft = {};
+                dirty.forEach(function (el) { draft[el.name] = current(el); });
+                sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+            } catch (err) { /* sin almacenamiento: se pierde el borrador, no la pantalla */ }
+        }
+        function restoreDraft() {
+            try {
+                var draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}');
+                fields.forEach(function (el) {
+                    if (!(el.name in draft)) { return; }
+                    if (el.type === 'checkbox') { el.checked = !!draft[el.name]; } else { el.value = draft[el.name]; }
+                });
+            } catch (err) { sessionStorage.removeItem(DRAFT_KEY); }
+        }
         function refreshDirty() {
             var dirty = fields.filter(function (el) { return current(el) !== initial(el); });
             fields.forEach(function (el) {
@@ -544,6 +563,7 @@
                 }
             });
             var n = dirty.length;
+            saveDraft(dirty);
             savebar.hidden = n === 0;
             savebarText.textContent = n === 1 ? '1 cambio sin guardar' : n + ' cambios sin guardar';
             return n;
@@ -551,13 +571,13 @@
         form.addEventListener('input', refreshDirty);
         form.addEventListener('change', refreshDirty);
         form.addEventListener('reset', function () { setTimeout(refreshDirty, 0); });
-        form.addEventListener('submit', function () { submitting = true; });
+        form.addEventListener('submit', function () { submitting = true; sessionStorage.removeItem(DRAFT_KEY); });
+        restoreDraft();
         refreshDirty();
 
         // Salir con cambios sin guardar: un enlace o un botón de tarea abren
-        // nuestro cuadro, con estilo y un texto claro. La recarga y el cierre
-        // de pestaña no se pueden interceptar con un cuadro propio, así que
-        // ahí queda el aviso del navegador (su texto y su aspecto son fijos).
+        // nuestro cuadro. La recarga no pregunta: el borrador de arriba
+        // conserva lo editado.
         var leaveDialog = document.getElementById('confirm-leave');
         var proceed = null;
         function askLeave(action) {
@@ -573,6 +593,7 @@
         leaveDialog.querySelector('[data-csa-confirm]').addEventListener('click', function () {
             leaveDialog.close();
             submitting = true;
+            sessionStorage.removeItem(DRAFT_KEY);
             proceed();
         });
         document.addEventListener('click', function (e) {
@@ -587,11 +608,6 @@
             f.addEventListener('submit', function (e) {
                 if (askLeave(function () { f.submit(); })) { e.preventDefault(); }
             });
-        });
-        window.addEventListener('beforeunload', function (e) {
-            if (submitting || savebar.hidden) { return; }
-            e.preventDefault();
-            e.returnValue = '';
         });
     })();
     </script>
