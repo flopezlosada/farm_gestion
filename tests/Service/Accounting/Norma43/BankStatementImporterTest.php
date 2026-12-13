@@ -13,6 +13,7 @@ use App\Service\Accounting\Invoice\InvoiceQuarter;
 use App\Service\Accounting\Norma43\BankStatementImport;
 use App\Service\Accounting\Norma43\BankStatementImporter;
 use App\Service\Accounting\Norma43\BankStatementReader;
+use App\Service\Accounting\Norma43\CardStatementPdfReader;
 use App\Service\Accounting\Norma43\Norma43Exception;
 use App\Service\Accounting\Norma43\StatementReviewer;
 use Doctrine\ORM\EntityManagerInterface;
@@ -200,7 +201,7 @@ class BankStatementImporterTest extends KernelTestCase
                 $this->import($account, N43::file(N43::account('9999', '0001', $n, '910301', '910331', 0, [])));
                 $this->fail('Tenía que rechazarse.');
             } catch (Norma43Exception $e) {
-                $this->assertStringContainsString('no es una cuenta de banco activa', $e->getMessage());
+                $this->assertStringContainsString('no es una cuenta de banco ni una tarjeta activa', $e->getMessage());
             }
         }
         $offered = array_map(static fn (FinancialAccount $a): ?int => $a->getId(), $this->importer()->uploadableAccounts());
@@ -314,6 +315,54 @@ class BankStatementImporterTest extends KernelTestCase
         $this->assertSame($card->getId(), $out->getTransferPeer()?->getAccount()?->getId());
         $this->assertSame('246.90', $out->getTransferPeer()?->getAmount());
         $this->assertSame('2091-10-05', $out->getTransferPeer()?->getDate()?->format('Y-m-d'));
+    }
+
+    /**
+     * El PDF de la tarjeta va a la cuenta de la tarjeta: el recibo de la liquidación
+     * se liga a la mitad del traspaso que entra en la tarjeta (no se anota otra vez),
+     * la compra que ya anotó una factura pagada con tarjeta se liga a ese apunte y la
+     * que el libro no tiene queda por anotar. El banco no recibe ninguna compra.
+     */
+    public function testElExtractoDeLaTarjetaVaASuCuentaYLigaElRecibo(): void
+    {
+        [$bank, $number] = $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+        $this->transferCategory();
+        $this->import($bank, N43::file(N43::account('9999', '0001', $number, '911001', '911031', 100000, [
+            ['911005', -24690, ['TARJETA TJ MIXTA PERSON']],
+        ])));
+        $paid = $this->entry($this->em->find(FinancialAccount::class, $card->getId()), $this->category(), '2091-09-29', '-145.20', 'Factura ferretería');
+        $this->em->flush();
+
+        $import = $this->importer()->import(
+            CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', '246,90', [
+                ['29/09/2091', 'FERRETERIA INVENTADA', 'PUEBLO UNO', '09900002', '145,20', '392,10'],
+                ['04/10/2091', 'RECIBO LIQUIDACIÓN ANTERIOR', '', '09900003', '246,90', '145,20'],
+                ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '228,09'],
+            ])),
+            $this->em->find(FinancialAccount::class, $card->getId()),
+            'tarjeta.pdf',
+            null,
+        );
+
+        $this->assertSame(3, $import->added);
+        $this->assertSame(2, $import->linked);
+        $this->em->clear();
+        $statement = $this->em->getRepository(BankStatement::class)->findOneBy(['account' => $card->getId()]);
+        $this->assertSame('-246.90', $statement->getOpeningBalance());
+        $this->assertSame('-228.09', $statement->getClosingBalance());
+        $lines = $this->em->getRepository(BankStatementLine::class)->findBy(['account' => $card->getId()], ['operationDate' => 'ASC']);
+        $byAmount = [];
+        foreach ($lines as $line) {
+            $byAmount[$line->getAmountCents()] = $line;
+        }
+        $this->assertSame($paid->getId(), $byAmount[-14520]->getEntry()?->getId());
+        $receipt = $byAmount[24690]->getEntry();
+        $this->assertNotNull($receipt);
+        $this->assertTrue($receipt->isTransfer(), 'el recibo es la mitad del traspaso del banco, no un ingreso nuevo');
+        $this->assertSame($bank->getId(), $receipt->getTransferPeer()?->getAccount()?->getId());
+        $this->assertNull($byAmount[-8289]->getEntry());
+        $this->assertSame(1, $this->em->getRepository(BankStatementLine::class)->count(['account' => $bank->getId()]), 'las compras no tocan el banco');
     }
 
     /**
