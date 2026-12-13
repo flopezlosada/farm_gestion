@@ -91,7 +91,8 @@
         invoice.providerName ?? invoice.originalName,
         invoice.status == 'read'
             ? 'Revisa lo leído mirando el documento. Si está bien, acéptala.'
-            : 'Esta factura no se ha leído sola. Complétala mirando el documento y acéptala.'
+            : 'Esta factura no se ha leído sola. Complétala mirando el documento y acéptala.',
+        { help: ['contabilidad', 'facturas', 'Ayuda: revisar y aceptar una factura'] }
     ) }}
 
     {# Para ir de una factura a otra de las que esperan revisión sin volver a la

@@ -42,6 +42,8 @@
             {% else %}
                 {% include 'accounting/_statement_upload_modal.html.twig' with { accounts: accounts } only %}
             {% endif %}
+            {{ csa.help('contabilidad', 'extractos', 'Ayuda: subir el extracto y cuadrarlo') }}
+            {{ csa.help('contabilidad', 'tarjeta', 'Ayuda: los gastos con tarjeta') }}
         </div>
     {% endif %}
 

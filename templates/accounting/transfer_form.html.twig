@@ -28,7 +28,8 @@
     {{ csa.page_header(
         'Contabilidad',
         'Traspaso entre cuentas',
-        'El dinero cambia de sitio pero no entra ni sale de la asociación.'
+        'El dinero cambia de sitio pero no entra ni sale de la asociación.',
+        { help: ['contabilidad', 'traspasos', 'Ayuda: mover dinero entre cuentas'] }
     ) }}
 
     {{ form_start(form, { attr: { class: 'csa-form-narrow', 'data-csa-dropdowns': '1' } }) }}

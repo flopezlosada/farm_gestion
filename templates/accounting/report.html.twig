@@ -71,7 +71,8 @@
     {{ csa.page_header(
         'Contabilidad · ' ~ year,
         'Cómo vamos' ~ (tracked.throughMonth > 0 ? ' hasta ' ~ months[tracked.throughMonth]|lower : ''),
-        'Lo presupuestado frente a lo que de verdad ha pasado, con la proyección de cómo acabará el año.'
+        'Lo presupuestado frente a lo que de verdad ha pasado, con la proyección de cómo acabará el año.',
+        { help: ['contabilidad', 'como-vamos', 'Ayuda: cómo leer «Cómo vamos»'] }
     ) }}
 
     {# ============ CONTRA QUÉ SE MIDE ============ #}
