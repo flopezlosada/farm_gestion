@@ -12,7 +12,10 @@ namespace App\EventListener;
 
 
 use ADesigns\CalendarBundle\Event\CalendarEvent;
+use App\Entity\Basket;
 use App\Entity\BasketDeliveryEntity;
+use App\Entity\Node;
+use App\Service\Delivery\NodeDeliveryDate;
 use App\Entity\CollectEntity;
 use App\Entity\CulturalWorkEntity;
 use App\Entity\EventEntity;
@@ -34,10 +37,54 @@ class CalendarEventListener
     private $entityManager;
     private $router;
 
-    public function __construct(EntityManagerInterface $entityManager, RouterInterface $router)
-    {
+    public function __construct(
+        EntityManagerInterface $entityManager,
+        RouterInterface $router,
+        private readonly NodeDeliveryDate $nodeDeliveryDate,
+    ) {
         $this->entityManager = $entityManager;
         $this->router = $router;
+    }
+
+    /**
+     * Repartos del rango agrupados por DÍA FÍSICO: cada nodo reparte en su día
+     * (Madrid el miércoles, Torremocha el viernes) o en el que le traslade una
+     * excepción, y los nodos que coinciden un mismo día salen en un solo evento.
+     * Los nodos que no reparten esa semana (cadencia, cancelación) no aparecen.
+     *
+     * Se buscan cestas con margen de una semana a cada lado porque el día físico
+     * puede caer en otro día de la semana que el viernes-ciclo del Basket.
+     *
+     * @param \DateTimeInterface $from Inicio del rango visible.
+     * @param \DateTimeInterface $to   Fin del rango visible.
+     * @return list<array{date:\DateTimeImmutable, basketId:int, nodeId:int, nodes:list<string>}>
+     *         Por fecha ascendente; basketId/nodeId son los del primer nodo del día (destino del enlace).
+     */
+    public function nodeDeliveries(\DateTimeInterface $from, \DateTimeInterface $to): array
+    {
+        $baskets = $this->entityManager->getRepository(Basket::class)->findBetweenDates(
+            \DateTimeImmutable::createFromInterface($from)->modify('-7 days'),
+            \DateTimeImmutable::createFromInterface($to)->modify('+7 days'),
+        );
+        $nodes = $this->entityManager->getRepository(Node::class)->findBy([], ['name' => 'ASC']);
+        $fromDay = $from->format('Y-m-d');
+        $toDay = $to->format('Y-m-d');
+
+        $byDay = [];
+        foreach ($baskets as $basket) {
+            foreach ($nodes as $node) {
+                $date = $this->nodeDeliveryDate->physicalDateFor($basket, $node);
+                $day = $date?->format('Y-m-d');
+                if ($day === null || $day < $fromDay || $day > $toDay) {
+                    continue;
+                }
+                $byDay[$day] ??= ['date' => $date, 'basketId' => $basket->getId(), 'nodeId' => $node->getId(), 'nodes' => []];
+                $byDay[$day]['nodes'][] = (string) $node->getName();
+            }
+        }
+        ksort($byDay);
+
+        return array_values($byDay);
     }
 
     public function loadEvents(CalendarEvent $calendarEvent)
@@ -201,25 +248,14 @@ class CalendarEventListener
             $calendarEvent->addEvent($task_eventEntity);
         }
 
-        // Repartos de cesta (cada Basket = un viernes de reparto).
-        // Al pinchar en el calendario, se abre la vista detallada del reparto.
-        $basket_query = $this->entityManager->getRepository(\App\Entity\Basket::class)
-            ->createQueryBuilder('basket_events')
-            ->where('basket_events.date BETWEEN :startDate and :endDate')
-            ->setParameter('startDate', $startDate->format('Y-m-d'))
-            ->setParameter('endDate', $endDate->format('Y-m-d'))
-            ->getQuery();
-        $basketEvents = $basket_query->getResult();
-
-        foreach ($basketEvents as $basketEvent) {
-            $title = sprintf('Reparto · cesta #%d', $basketEvent->getId());
-            $entity = new BasketDeliveryEntity(
+        foreach ($this->nodeDeliveries($startDate, $endDate) as $delivery) {
+            $calendarEvent->addEvent(new BasketDeliveryEntity(
                 $this->router,
-                $basketEvent->getId(),
-                $title,
-                $basketEvent->getDate()
-            );
-            $calendarEvent->addEvent($entity);
+                $delivery['basketId'],
+                $delivery['nodeId'],
+                'Reparto · ' . implode(', ', $delivery['nodes']),
+                \DateTime::createFromImmutable($delivery['date']),
+            ));
         }
 
         //movimientos lotes gallinas
