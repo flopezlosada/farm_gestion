@@ -9,8 +9,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * La cuenta del cupo horario del correo
- * ({@see NotificationLogRepository::countSentEmailsSince}): sólo cuenta correo
- * ENVIADO, desde el instante dado, y separa los automáticos.
+ * ({@see NotificationLogRepository::countSentEmailsSince}): cuenta el correo
+ * ENVIADO o fallido (pudo llegar al servidor), desde el instante dado, y separa los automáticos.
  *
  * Autocontenido: siembra con una fecha imposible (2099) para no contar lo que
  * otros tests hayan dejado en db_test, y lo borra al terminar.
@@ -19,7 +19,7 @@ class NotificationLogSentSinceTest extends KernelTestCase
 {
     private const DESDE = '2099-05-02 10:00:00';
 
-    public function testSoloCuentaCorreoEnviadoDesdeElInstanteYSeparaLosAutomaticos(): void
+    public function testCuentaCorreoEnviadoOFallidoDesdeElInstanteYSeparaLosAutomaticos(): void
     {
         self::bootKernel();
         /** @var EntityManagerInterface $em */
@@ -32,9 +32,10 @@ class NotificationLogSentSinceTest extends KernelTestCase
             $this->fila('2099-05-02 10:05:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_SENT, 'automatic'),
             $this->fila('2099-05-02 10:30:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_SENT, 'automatic'),
             $this->fila('2099-05-02 10:45:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_SENT, 'manual'),
-            // fuera: anterior a la ventana, fallido, descartado y push
-            $this->fila('2099-05-02 09:59:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_SENT, 'automatic'),
+            // el fallido también gasta cupo: pudo llegar al servidor
             $this->fila('2099-05-02 10:10:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_FAILED, 'automatic'),
+            // fuera: anterior a la ventana, descartado y push
+            $this->fila('2099-05-02 09:59:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_SENT, 'automatic'),
             $this->fila('2099-05-02 10:10:00', NotificationLog::CHANNEL_EMAIL, NotificationLog::STATUS_DISCARDED, 'manual'),
             $this->fila('2099-05-02 10:10:00', NotificationLog::CHANNEL_PUSH, NotificationLog::STATUS_SENT, 'automatic'),
         ];
@@ -45,7 +46,7 @@ class NotificationLogSentSinceTest extends KernelTestCase
 
         try {
             $this->assertSame(
-                ['total' => 3, 'automatic' => 2],
+                ['total' => 4, 'automatic' => 3],
                 $repo->countSentEmailsSince(new \DateTimeImmutable(self::DESDE)),
             );
         } finally {

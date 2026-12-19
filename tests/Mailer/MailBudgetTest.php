@@ -44,13 +44,13 @@ class MailBudgetTest extends TestCase
         $this->assertSame($expected, MailBudget::fits($origin, $recipients, $punctual, $total, $automatic));
     }
 
-    /** Lo ya enviado en la última hora sale de la bitácora. */
+    /** Lo ya enviado en la ventana sale de la bitácora. */
     public function testCuentaLoEnviadoEnLaUltimaHora(): void
     {
         $logs = $this->createMock(NotificationLogRepository::class);
         $logs->expects($this->once())
             ->method('countSentEmailsSince')
-            ->with($this->callback(static fn (\DateTimeImmutable $since): bool => abs($since->getTimestamp() - (time() - 3600)) < 5))
+            ->with($this->callback(static fn (\DateTimeImmutable $since): bool => abs($since->getTimestamp() - (time() - MailBudget::WINDOW_MINUTES * 60)) < 5))
             ->willReturn(['total' => 150, 'automatic' => 10]);
 
         $budget = new MailBudget($logs, $this->createMock(LoggerInterface::class));

@@ -13,7 +13,7 @@ use Psr\Log\LoggerInterface;
  * caben. Esta clase decide, para cada correo, si cabe ahora o tiene que esperar
  * en la cola ({@see \App\Service\Mail\MailQueue}).
  *
- * REGLAS, sobre lo ya enviado en los últimos 60 minutos:
+ * REGLAS, sobre lo ya enviado (o intentado) en los últimos 70 minutos:
  * - Automático (tarea programada): cabe mientras los automáticos no pasen de 100.
  * - Manual (una persona): cabe mientras el total no pase de 150. Los 50 de
  *   diferencia con el tope automático quedan reservados para ellas.
@@ -22,6 +22,9 @@ use Psr\Log\LoggerInterface;
  *   detrás de un aviso masivo. El techo de 190 deja 10 de margen con el límite
  *   real del servidor.
  * - El total nunca pasa de 150 para nada que no sea puntual.
+ *
+ * LOS FALLOS TAMBIÉN GASTAN CUPO. Un envío que reventó puede haber llegado al
+ * servidor y contarse allí; del lado de la seguridad, se cuenta como gastado.
  *
  * SI NO SE PUEDE CONTAR, SE DEJA PASAR. Un fallo al leer la bitácora (la columna
  * nueva aún no está en una base) no debe convertirse en correo que no sale: el
@@ -38,6 +41,15 @@ class MailBudget
 
     /** Techo duro por hora, con margen bajo el límite real del servidor (200). */
     public const HARD_LIMIT = 190;
+
+    /**
+     * Minutos hacia atrás que se cuentan. La hora del servidor de correo no es
+     * conocida (por hora de reloj o deslizante) y sus relojes no tienen por qué
+     * coincidir con el nuestro: una ventana deslizante cubre cualquier hora de
+     * reloj, y los diez minutos de más absorben el desfase y los envíos que
+     * acaban de salir de la ventana justo en el borde.
+     */
+    public const WINDOW_MINUTES = 70;
 
     /** Destinatarios de toda una operación para considerarla puntual. */
     public const PUNCTUAL_MAX_RECIPIENTS = 5;
@@ -58,7 +70,7 @@ class MailBudget
     public function allows(MailOrigin $origin, int $recipients, bool $punctual): bool
     {
         try {
-            $used = $this->logs->countSentEmailsSince(new \DateTimeImmutable('-60 minutes'));
+            $used = $this->logs->countSentEmailsSince(new \DateTimeImmutable(sprintf('-%d minutes', self::WINDOW_MINUTES)));
         } catch (\Throwable $e) {
             $this->logger->error('No se pudo contar el correo de la última hora; se deja pasar: {error}', ['error' => $e->getMessage()]);
 
