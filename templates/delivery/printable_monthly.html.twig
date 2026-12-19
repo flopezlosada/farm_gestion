@@ -103,7 +103,7 @@
         <tr class="hd-title"><td colspan="{{ ncols }}"><div class="title">REPARTO {{ _month_es[month] }} {{ year }} · {{ node.name }}</div></td></tr>
         <tr>
             <td class="hd-mail" colspan="3">csa@csavegadejarama.org</td>
-            {% for w in weeks %}<td class="hd-week" colspan="4">{{ _dow_es[w.date|date('w')] }} {{ w.date|date('j') }} {{ _month_es[w.date|date('n')] }}</td>{% endfor %}
+            {% for w in weeks %}{% set d = node.dates[loop.index0] ?? w.date %}<td class="hd-week" colspan="4">{{ _dow_es[d|date('w')] }} {{ d|date('j') }} {{ _month_es[d|date('n')] }}</td>{% endfor %}
         </tr>
         <tr>
             <td style="border:0;" colspan="3"></td>
