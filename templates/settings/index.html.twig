@@ -58,7 +58,7 @@
          {%- if task %} data-cfg-task id="task-{{ task.id }}"{% endif %}
          {%- if expandable %} data-cfg-expandable{% endif %}>
         <div class="cfg-row__main">
-            <span class="cfg-row__label">{{ s.label }}</span>
+            <span class="cfg-row__label">{{ s.label }}{% if task and task.own_settings %} <span class="cfg-row__tag">{{ task.own_settings == 1 ? '1 ajuste' : task.own_settings ~ ' ajustes' }}</span>{% endif %}</span>
             {% if s.help %}<span class="cfg-row__desc">{{ s.help }}</span>{% endif %}
             {% if task %}{{ task.warn|raw }}{% endif %}
         </div>
@@ -164,6 +164,7 @@
         .cfg-step:focus-visible { outline: 2px solid var(--csa-green); outline-offset: 1px; }
         .cfg-num__input::-webkit-inner-spin-button, .cfg-num__input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         .cfg-num__input { -moz-appearance: textfield; appearance: textfield; }
+        .cfg-row__tag { margin-left: 6px; padding: 1px 8px; border-radius: var(--csa-radius-pill); background: var(--csa-surface-alt); font-size: var(--csa-fs-xs); color: var(--csa-ink-soft); white-space: nowrap; }
         .cfg-example { max-width: 68ch; margin: 0; padding: var(--csa-sp-2) var(--csa-sp-3); border-radius: var(--csa-radius-md); background: var(--csa-surface-alt); font-size: var(--csa-fs-sm); color: var(--csa-ink); }
         .cfg-num__unit { min-width: 38px; color: var(--csa-ink-muted); font-size: var(--csa-fs-sm); }
         .cfg-time { display: inline-flex; align-items: center; gap: 4px; color: var(--csa-ink-muted); }
@@ -296,6 +297,10 @@
                     <h2 class="cfg-topic__title">{{ t.topic.label }}</h2>
                     <p class="cfg-topic__lead">{{ t.topic.description }}</p>
 
+                    {% if t.stalled %}
+                        {{ csa.callout('Todas las tareas automáticas de este tema van atrasadas. Lo más probable es que el planificador (el cron del hosting o el tick horario) esté parado: revísalo antes de mirar tarea por tarea.', 'danger', 'exclamation-triangle') }}
+                    {% endif %}
+
                     {% if t.modules is not empty %}
                         <div class="cfg-block">
                             <h3 class="cfg-section">Módulo</h3>
@@ -385,7 +390,7 @@
                                             {% endif %}
                                         </div>
                                     {% endset %}
-                                    {{ _self.setting_row(s, { task: { id: idsafe, attention: s.needs_attention, meta: task_meta, warn: task_warn, panel: task_panel } }) }}
+                                    {{ _self.setting_row(s, { task: { id: idsafe, attention: s.needs_attention, own_settings: s.attached|length, meta: task_meta, warn: task_warn, panel: task_panel } }) }}
                                 {% endfor %}
                             </div>
                         </div>

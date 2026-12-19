@@ -186,7 +186,7 @@ class SettingsController extends AbstractController
      * las tareas automáticas; los ajustes con `task` van dentro de su tarea.
      * Los temas sin ningún ajuste no salen.
      *
-     * @return list<array{topic: SettingsTopic, modules: list<array<string, mixed>>, settings: list<array<string, mixed>>, tasks: list<array<string, mixed>>, attention: int, count: int}>
+     * @return list<array{topic: SettingsTopic, modules: list<array<string, mixed>>, settings: list<array<string, mixed>>, tasks: list<array<string, mixed>>, attention: int, stalled: bool, count: int}>
      */
     private function topics(AppSettings $settings): array
     {
@@ -221,6 +221,9 @@ class SettingsController extends AbstractController
                 'settings' => array_values(array_filter($loose, static fn (array $item): bool => !str_starts_with($item['name'], self::MODULE_PREFIX))),
                 'tasks' => $tasks,
                 'attention' => count(array_filter($tasks, static fn (array $task): bool => $task['needs_attention'])),
+                // Si fallan TODAS a la vez, lo probable es que el planificador
+                // esté parado: se dice una vez en el tema, no en cada fila.
+                'stalled' => count($tasks) >= 2 && count(array_filter($tasks, static fn (array $task): bool => $task['overdue'])) === count($tasks),
                 'count' => count(array_filter($items, static fn (array $item): bool => $item['topic'] === $topic)),
             ];
         }

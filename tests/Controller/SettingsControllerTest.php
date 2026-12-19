@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Entity\CronRun;
 use App\Entity\Setting;
 use App\Service\AppSettings;
+use App\Service\SettingsTopic;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -419,6 +420,29 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $badges = $this->taskBadges($crawler, AppSettings::CRON_PICKUP_REMINDER);
         $this->assertContains('Atrasada · 5 días', $badges);
         $this->assertNotContains('Al día', $badges, 'Atrasada y al día a la vez se contradicen.');
+    }
+
+    /**
+     * Si TODAS las tareas de un tema van atrasadas, el aviso del tema habla del
+     * planificador una sola vez; con una sola atrasada no hay aviso de tema.
+     */
+    public function testElTemaAvisaDelPlanificadorSoloSiTodasSusTareasVanAtrasadas(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->clearRuns();
+        $this->seedRun(AppSettings::CRON_PICKUP_REMINDER, CronRun::STATUS_DONE, '-5 days');
+        $crawler = $client->request('GET', '/gestion/settings/');
+        $this->assertCount(0, $crawler->filter('#reparto .csa-callout--danger'), 'Con una sola tarea atrasada no hay aviso de tema.');
+
+        foreach (array_keys(AppSettings::CRONS) as $task) {
+            if (AppSettings::BOOLEANS[$task]['group'] === SettingsTopic::Delivery) {
+                static::getContainer()->get(AppSettings::class)->setBool($task, true);
+                $this->seedRun($task, CronRun::STATUS_DONE, '-30 days');
+            }
+        }
+        $crawler = $client->request('GET', '/gestion/settings/');
+        $this->assertCount(1, $crawler->filter('#reparto .csa-callout--danger'));
+        $this->assertStringContainsString('planificador', $crawler->filter('#reparto .csa-callout--danger')->text());
     }
 
     /**
