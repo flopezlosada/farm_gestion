@@ -9,6 +9,7 @@ use App\Entity\Worker;
 use App\Repository\AbsenceRepository;
 use App\Repository\HolidayRepository;
 use App\Repository\TimeEntryRepository;
+use App\Repository\WorkerVacationAdjustmentRepository;
 use App\Repository\WorkScheduleRepository;
 use App\Service\Staff\MonthGridBuilder;
 use App\Service\Staff\MonthlyTimesheetReport;
@@ -21,6 +22,7 @@ use App\Service\Staff\TimeClock;
 use App\Service\Staff\TimesheetPdfRenderer;
 use App\Service\Staff\TimeEntryCorrector;
 use App\Service\Staff\TimeInputParser;
+use App\Service\Staff\VacationBalanceCalculator;
 use App\Service\Staff\WorkdayBuilder;
 use App\Service\Staff\WorkingDayCounter;
 use App\Service\Staff\YearCalendarBuilder;
@@ -286,7 +288,7 @@ class WorkController extends AbstractController
      * @return Response
      */
     #[Route('/vacations', name: 'work_vacations', methods: ['GET'])]
-    public function vacations(Request $request, AbsenceRepository $absences, HolidayRepository $holidays, YearCalendarBuilder $yearCalendar, WorkingDayCounter $workingDays): Response
+    public function vacations(Request $request, AbsenceRepository $absences, HolidayRepository $holidays, YearCalendarBuilder $yearCalendar, WorkingDayCounter $workingDays, VacationBalanceCalculator $balances, WorkerVacationAdjustmentRepository $adjustments): Response
     {
         if (($redirect = $this->ensureWorker()) !== null) {
             return $redirect;
@@ -329,12 +331,8 @@ class WorkController extends AbstractController
             }
         }
 
-        // Saldo: días LABORABLES de las vacaciones aprobadas del año (sin findes ni
-        // festivos), recortados al año natural.
-        $used = 0;
-        foreach ($absences->findApprovedVacationsForWorkerInYear($worker, $year) as $vacation) {
-            $used += $workingDays->count($vacation->getStartDate(), $vacation->getEndDate(), $holidayDates, $yearStart, $yearEnd);
-        }
+        // Saldo: días LABORABLES (sin findes ni festivos) con extras y arrastre.
+        $balance = $balances->forYear($worker, $year, $today);
 
         // Días laborables de cada ausencia, para la etiqueta de la lista.
         $absenceWorkingDays = [];
@@ -364,8 +362,9 @@ class WorkController extends AbstractController
         return $this->render('work/vacations.html.twig', [
             'worker' => $worker,
             'year' => $year,
-            'vacation_total' => $worker->getAnnualVacationDays(),
-            'vacation_used' => $used,
+            'balance' => $balance,
+            'adjustments' => $adjustments->findForWorkerInYear($worker, $year),
+            'carry_deadline' => VacationBalanceCalculator::deadline($year),
             'my_absences' => $mine,
             'working_days' => $absenceWorkingDays,
             'current_year' => $currentYear,

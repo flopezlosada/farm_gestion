@@ -5,13 +5,16 @@ namespace App\Controller;
 use App\Entity\Absence;
 use App\Entity\Partner;
 use App\Entity\TimeEntry;
+use App\Entity\User;
 use App\Entity\Worker;
+use App\Entity\WorkerVacationAdjustment;
 use App\Form\AbsenceType;
 use App\Form\WorkerType;
 use App\Repository\AbsenceRepository;
 use App\Repository\HolidayRepository;
 use App\Repository\TimeEntryRepository;
 use App\Repository\WorkerRepository;
+use App\Repository\WorkerVacationAdjustmentRepository;
 use App\Repository\WorkerSalaryRepository;
 use App\Repository\WorkScheduleRepository;
 use App\Security\WorkerAccessMailer;
@@ -29,6 +32,8 @@ use App\Service\Staff\WorkingDayCounter;
 use App\Service\Staff\YearCalendarBuilder;
 use App\Service\Staff\TimeEntryCorrector;
 use App\Service\Staff\TimeInputParser;
+use App\Service\Staff\VacationBalanceCalculator;
+use App\Service\Staff\VacationBalanceNotifier;
 use App\Service\Staff\WorkdayBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -54,6 +59,9 @@ class WorkerController extends AbstractController
 {
     /** Días hacia atrás que muestra el registro reciente de la ficha. */
     private const RECENT_DAYS = 14;
+
+    /** Tope de días de un apunte de vacaciones: evita un cero de más al teclear. */
+    private const MAX_VACATION_ADJUSTMENT = 30;
 
     /** Ventana del panel de huecos (días hacia atrás). */
     private const GAP_DAYS = 30;
@@ -206,6 +214,8 @@ class WorkerController extends AbstractController
         WorkdayBuilder $workdays,
         HolidayRepository $holidays,
         WorkingDayCounter $workingDays,
+        VacationBalanceCalculator $balances,
+        WorkerVacationAdjustmentRepository $adjustments,
     ): Response {
         $madrid = new \DateTimeZone('Europe/Madrid');
 
@@ -234,11 +244,8 @@ class WorkerController extends AbstractController
         }
         $holidayDates = $holidays->findNamesBetween($minDate, $maxDate);
 
-        // Saldo en días LABORABLES (sin findes ni festivos), recortado al año.
-        $usedVacationDays = 0;
-        foreach ($absences->findApprovedVacationsForWorkerInYear($worker, $year) as $vacation) {
-            $usedVacationDays += $workingDays->count($vacation->getStartDate(), $vacation->getEndDate(), $holidayDates, $yearStart, $yearEnd);
-        }
+        // Saldo en días LABORABLES (sin findes ni festivos), con extras y arrastre.
+        $balance = $balances->forYear($worker, $year, $today);
 
         $absenceWorkingDays = [];
         foreach ($sorted as $absence) {
@@ -249,12 +256,58 @@ class WorkerController extends AbstractController
             'worker' => $worker,
             'days' => $days,
             'year' => $year,
-            'vacation_used' => $usedVacationDays,
-            'vacation_total' => $worker->getAnnualVacationDays(),
+            'balance' => $balance,
+            'adjustments' => $adjustments->findForWorkerInYear($worker, $year),
+            'carry_deadline' => VacationBalanceCalculator::deadline($year),
             'access_user' => $provisioner->userFor($worker),
             'absences' => $sorted,
             'working_days' => $absenceWorkingDays,
         ]);
+    }
+
+    /**
+     * Apunta días extra de vacaciones a un trabajador (libre disposición, un día
+     * regalado, una corrección). Suman al saldo del año como un día de vacaciones
+     * más y, si sobran, se arrastran al siguiente. Se avisa al trabajador.
+     *
+     * @param Request                $request
+     * @param Worker                 $worker
+     * @param EntityManagerInterface $em
+     * @param VacationBalanceNotifier $notifier
+     * @return Response
+     */
+    #[Route('/{id}/vacation-adjustment', name: 'staff_vacation_adjust', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function addVacationAdjustment(Request $request, Worker $worker, EntityManagerInterface $em, VacationBalanceNotifier $notifier): Response
+    {
+        $back = $this->redirectToRoute('staff_show', ['id' => $worker->getId()]);
+
+        if (!$this->isCsrfTokenValid('staff_vacation' . $worker->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('warning', 'Token de seguridad inválido.');
+
+            return $back;
+        }
+
+        $currentYear = (int) (new \DateTimeImmutable('today', new \DateTimeZone('Europe/Madrid')))->format('Y');
+        $year = (int) $request->request->get('year');
+        $days = (int) $request->request->get('days');
+        $reason = trim((string) $request->request->get('reason'));
+
+        if ($year < $currentYear - 1 || $year > $currentYear + 1) {
+            $this->addFlash('error', 'Elige el año actual, el anterior o el siguiente.');
+        } elseif (0 === $days || abs($days) > self::MAX_VACATION_ADJUSTMENT) {
+            $this->addFlash('error', sprintf('Indica un número de días distinto de cero y de hasta %d.', self::MAX_VACATION_ADJUSTMENT));
+        } elseif ('' === $reason || mb_strlen($reason) > 255) {
+            $this->addFlash('error', 'Indica el motivo (hasta 255 caracteres).');
+        } else {
+            $user = $this->getUser();
+            $adjustment = new WorkerVacationAdjustment($worker, $year, $days, $reason, $user instanceof User ? $user : null);
+            $em->persist($adjustment);
+            $em->flush();
+            $notifier->adjustmentGranted($adjustment);
+            $this->addFlash('success', 'Días apuntados.');
+        }
+
+        return $back;
     }
 
     /**

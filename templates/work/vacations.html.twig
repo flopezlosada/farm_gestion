@@ -94,8 +94,27 @@
                     <span class="vac-yearnav__btn vac-yearnav__btn--off"><i class="fa fa-chevron-right"></i></span>
                 {% endif %}
             </div>
-            <div class="wk-hero__date">{{ vacation_used }} de {{ vacation_total }} días usados · quedan {{ vacation_total - vacation_used }}</div>
+            <div class="wk-hero__date">{{ balance.used }} de {{ balance.total }} días usados · quedan {{ balance.remaining }}</div>
+            <div class="wk-hero__date" style="margin-top:.2rem;">
+                Convenio {{ balance.base }}
+                {% if balance.extra != 0 %}· libre disposición y extras {{ balance.extra > 0 ? '+' : '' }}{{ balance.extra }}{% endif %}
+                {% if balance.carryIn > 0 %}· del año pasado {{ balance.carryExpired ? balance.carryUsed : balance.carryIn }}{% endif %}
+            </div>
         </header>
+
+        {% if balance.carryPending > 0 %}
+            {{ csa.callout('Te quedan ' ~ balance.carryPending ~ ' día' ~ (balance.carryPending == 1 ? '' : 's') ~ ' de vacaciones del año pasado. Se pierden el ' ~ carry_deadline|date('d/m/Y') ~ ': pídelos antes de esa fecha.', 'warning') }}
+        {% elseif balance.carryLost > 0 %}
+            {{ csa.callout('Se perdieron ' ~ balance.carryLost ~ ' día' ~ (balance.carryLost == 1 ? '' : 's') ~ ' del año pasado por no gastarse antes del ' ~ carry_deadline|date('d/m/Y') ~ '.', 'info') }}
+        {% endif %}
+
+        {% if adjustments %}
+            <div class="wk-vac" style="margin-bottom: var(--csa-sp-4);">
+                {% for adj in adjustments %}
+                    <div class="wk-vac__row"><span><strong>{{ adj.days > 0 ? '+' : '' }}{{ adj.days }} día{{ adj.days == 1 or adj.days == -1 ? '' : 's' }}</strong></span><span style="color:#6b7280;">{{ adj.reason }}</span></div>
+                {% endfor %}
+            </div>
+        {% endif %}
 
         {% if not year_has_holidays %}
             {{ csa.callout('Los festivos de ' ~ year ~ ' aún no están cargados, así que el saldo y el calendario todavía no los descuentan. Puedes pedir vacaciones igualmente.', 'warning') }}

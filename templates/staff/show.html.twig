@@ -25,7 +25,7 @@
 
     <div class="csa-kpi-row" style="margin-bottom: 1.4rem;">
         {{ csa.kpi('Alta', worker.hireDate ? worker.hireDate|date('d/m/Y') : '—', null, null, null, 'sky', 'fa-calendar') }}
-        {{ csa.kpi('Vacaciones ' ~ year, vacation_used ~ ' / ' ~ vacation_total, 'días', null, null, 'ochre', 'fa-umbrella') }}
+        {{ csa.kpi('Vacaciones ' ~ year, balance.used ~ ' / ' ~ balance.total, 'días', null, null, 'ochre', 'fa-umbrella') }}
         {{ csa.kpi('Jornada', worker.workdayTypeLabel ?? 'Sin definir', null, null, null, worker.workdayType ? 'green' : 'terracotta', 'fa-briefcase') }}
     </div>
 
@@ -105,6 +105,50 @@
                 <input type="email" name="email" required placeholder="email@ejemplo.org" value="{{ worker.email }}" class="csa-input" style="max-width:280px;">
                 <button type="submit" class="csa-btn csa-btn--primary csa-btn--sm"><i class="fa fa-key"></i><span>Dar acceso y enviar invitación</span></button>
             </form>
+        {% endif %}
+    </div>
+
+    {# ===== Saldo de vacaciones del año ===== #}
+    <div class="stf-access" style="background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:1.1rem 1.2rem; margin-bottom:1.6rem;">
+        <h2 style="margin:0 0 .6rem; font-size:1.1rem;">Saldo de vacaciones {{ year }}</h2>
+        <p style="margin:0 0 .4rem; color:#374151;">
+            Convenio {{ balance.base }}
+            {% if balance.extra != 0 %}· extra {{ balance.extra > 0 ? '+' : '' }}{{ balance.extra }}{% endif %}
+            {% if balance.carryIn > 0 %}· arrastrados {{ balance.carryExpired ? balance.carryUsed : balance.carryIn }}{% endif %}
+            = <strong>{{ balance.total }}</strong> días · gastados {{ balance.used }} · quedan <strong>{{ balance.remaining }}</strong>
+        </p>
+        {% if balance.carryPending > 0 %}
+            <p style="margin:0 0 .4rem; color:#92400e;">
+                <i class="fa fa-clock-o"></i> {{ balance.carryPending }} día{{ balance.carryPending == 1 ? '' : 's' }} del año pasado caducan el {{ carry_deadline|date('d/m/Y') }}.
+            </p>
+        {% elseif balance.carryLost > 0 %}
+            <p style="margin:0 0 .4rem; color:#6b7280;">Se perdieron {{ balance.carryLost }} día{{ balance.carryLost == 1 ? '' : 's' }} del año pasado por no gastarse antes del {{ carry_deadline|date('d/m/Y') }}.</p>
+        {% endif %}
+        {% for adj in adjustments %}
+            <div style="padding:.35rem 0; border-top:1px solid #f3f4f6; color:#374151;">
+                <strong>{{ adj.days > 0 ? '+' : '' }}{{ adj.days }}</strong> · {{ adj.reason }}
+                <span style="color:#9ca3af;">· {{ adj.created|date('d/m/Y') }}</span>
+            </div>
+        {% endfor %}
+        {% if is_granted('ROLE_GESTION_LABORAL_EDIT') %}
+            <details style="margin-top:.7rem;">
+                <summary style="cursor:pointer; color:#2563eb;">Dar o quitar días (libre disposición, correcciones…)</summary>
+                <form method="post" action="{{ path('staff_vacation_adjust', { id: worker.id }) }}" style="display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-end; margin-top:.6rem;">
+                    <input type="hidden" name="_token" value="{{ csrf_token('staff_vacation' ~ worker.id) }}">
+                    <label style="display:flex; flex-direction:column; font-weight:500; font-size:.85rem;">Año
+                        <select name="year" class="csa-input">
+                            {% for y in [year - 1, year, year + 1] %}<option value="{{ y }}" {{ y == year ? 'selected' }}>{{ y }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label style="display:flex; flex-direction:column; font-weight:500; font-size:.85rem;">Días (negativo para quitar)
+                        <input type="number" name="days" class="csa-input" required min="-30" max="30" step="1" style="width:9rem;">
+                    </label>
+                    <label style="display:flex; flex-direction:column; font-weight:500; font-size:.85rem; flex:1 1 14rem;">Motivo
+                        <input type="text" name="reason" class="csa-input" required maxlength="255" placeholder="Libre disposición, regalo, corrección…">
+                    </label>
+                    {{ csa.btn('Apuntar', { variant: 'secondary', icon: 'fa-plus', type: 'submit' }) }}
+                </form>
+            </details>
         {% endif %}
     </div>
 
