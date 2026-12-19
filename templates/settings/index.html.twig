@@ -211,12 +211,13 @@
                                 <span class="cfg-panel__sub">Se aplican al guardar</span>
                                 {% if late > 0 %}<span class="cfg-panel__meta">{{ late }} de {{ t.tasks|length }} atrasadas</span>{% endif %}
                             </div>
-                            <div class="cfg-cols" aria-hidden="true"><span>Tarea</span><span>Estado · última vez</span><span>Activa</span></div>
+                            <div class="cfg-cols" aria-hidden="true"><span>Tarea</span><span>Estado</span><span>Última vez</span><span>Activa</span></div>
                             <div class="cfg-list">
                                 {% for s in t.tasks %}
                                     {% set idsafe = s.name|replace({'.': '_'}) %}
                                     {% set st = states[s.state]|default({ label: s.state, tone: 'neutral' }) %}
                                     {% set task_meta %}
+                                        <span class="cfg-task__state">
                                         {% if s.overdue %}
                                             {# Atrasada manda sobre «Al día»: decir las dos cosas a la vez contradice. #}
                                             {% if s.state not in ['done', 'nothing_to_do'] %}{{ csa.badge(st.label, st.tone) }}{% endif %}
@@ -224,7 +225,12 @@
                                         {% else %}
                                             {{ csa.badge(st.label, st.tone) }}
                                         {% endif %}
-                                        <span class="cfg-task__age">{{ s.last_run ? s.last_run.age : '—' }}</span>
+                                        </span>
+                                        <span class="cfg-task__last">
+                                            {% if s.last_run %}
+                                                {{ results[s.state]|default('') ? results[s.state] : s.last_run.age }}<br><span>{{ s.last_run.at|date('d/m/Y') }}</span>
+                                            {% else %}—{% endif %}
+                                        </span>
                                     {% endset %}
                                     {% set task_warn %}
                                         {% for dependency in s.unmet_dependencies %}

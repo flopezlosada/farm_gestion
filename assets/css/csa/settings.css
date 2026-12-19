@@ -30,9 +30,8 @@
 .cfg-layout .cfg-panel__title { margin: 0; font-family: var(--csa-serif); font-size: 19px; font-weight: 400; letter-spacing: -0.01em; }
 .cfg-panel__sub { font-size: var(--csa-fs-sm); color: var(--csa-ink-soft); }
 .cfg-panel__meta { margin-left: auto; font-size: var(--csa-fs-sm); color: var(--csa-terracotta-text, #a04a26); }
-.cfg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 250px 58px 36px; column-gap: var(--csa-sp-4); padding: 8px 12px 8px 22px; background: #f8f8f6; border-bottom: 1px solid var(--csa-rule); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--csa-ink-soft); }
-.cfg-cols span:nth-child(2) { text-align: right; }
-.cfg-cols span:nth-child(3) { text-align: right; grid-column: 3 / 5; padding-right: 8px; }
+.cfg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 176px 150px 58px 36px; column-gap: var(--csa-sp-4); padding: 8px 12px 8px 22px; background: #f8f8f6; border-bottom: 1px solid var(--csa-rule); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--csa-ink-soft); }
+.cfg-cols span:nth-child(4) { grid-column: 4 / 6; text-align: right; padding-right: 8px; }
 
 /* Aviso del tema cuando fallan todas sus tareas. */
 .cfg-alert { display: flex; align-items: center; gap: 14px; margin-top: var(--csa-sp-5); padding: 14px 18px; border: 1px solid var(--csa-terracotta-soft); border-left: 4px solid var(--csa-terracotta); border-radius: var(--csa-radius-md); background: #fdf1ea; }
@@ -48,7 +47,7 @@
 .cfg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 36px; grid-template-areas: "main meta control caret"; align-items: center; column-gap: var(--csa-sp-4); padding: var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-5); border-top: 1px solid var(--csa-rule-soft); transition: background var(--csa-t-fast); }
 .cfg-list > .cfg-row:first-child { border-top: 0; }
 .cfg-row__main { grid-area: main; min-width: 0; }
-.cfg-row__meta { grid-area: meta; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-2); min-width: 250px; }
+.cfg-row__meta { grid-area: meta; display: grid; grid-template-columns: 176px 150px; column-gap: var(--csa-sp-4); align-items: center; }
 .cfg-row__control { grid-area: control; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-4); }
 .cfg-caret { grid-area: caret; }
 .cfg-row__wide { grid-column: 1 / -1; margin-top: var(--csa-sp-3); }
@@ -145,7 +144,7 @@
 @media (max-width: 860px) {
     .cfg-row { grid-template-columns: minmax(0, 1fr) auto 36px; grid-template-areas: "main control caret"; padding-left: var(--csa-sp-4); }
     .cfg-row--task { grid-template-areas: "main control caret" "meta meta meta"; }
-    .cfg-row__meta { min-width: 0; justify-content: flex-start; margin-top: var(--csa-sp-2); }
+    .cfg-row__meta { grid-template-columns: auto auto; justify-content: start; margin-top: var(--csa-sp-2); }
     .cfg-task__age { text-align: left; min-width: 0; }
 }
 
@@ -164,3 +163,9 @@
 .cfg-time .cfg-time__input { font-size: 15px; font-weight: 500; }
 .cfg-alert { background: #fdf1ea; }
 .cfg-alert__title { font-weight: 600; font-size: 14.5px; }
+
+/* Estado y última vez, en columnas propias como en el diseño. */
+.cfg-task__state { display: flex; align-items: center; }
+.cfg-task__last { font-size: var(--csa-fs-sm); line-height: 1.35; color: var(--csa-ink-soft); }
+.cfg-task__last span { color: var(--csa-ink-muted); }
+.cfg-facts dd { font-weight: 500; }
