@@ -111,6 +111,41 @@ class AbsenceTest extends TestCase
         $this->assertEquals($today, $absence->getEndDate());
     }
 
+    public function testCancelarSolicitudPendienteQueEmpiezaHoyLaCancelaEntera(): void
+    {
+        $absence = (new Absence())
+            ->setStatus(Absence::STATUS_REQUESTED)
+            ->setStartDate(new \DateTimeImmutable('2026-12-17'))
+            ->setEndDate(new \DateTimeImmutable('2026-12-18'));
+
+        // Nadie la aprobó: no hay días concedidos que conservar.
+        $this->assertSame(Absence::CANCEL_FULL, $absence->cancelAsOf(new \DateTimeImmutable('2026-12-17')));
+        $this->assertSame(Absence::STATUS_CANCELLED, $absence->getStatus());
+        $this->assertEquals(new \DateTimeImmutable('2026-12-18'), $absence->getEndDate());
+    }
+
+    public function testCancelarSolicitudPendienteQueTerminaHoyLaCancelaEntera(): void
+    {
+        $absence = (new Absence())
+            ->setStatus(Absence::STATUS_REQUESTED)
+            ->setStartDate(new \DateTimeImmutable('2026-12-16'))
+            ->setEndDate(new \DateTimeImmutable('2026-12-18'));
+
+        $this->assertSame(Absence::CANCEL_FULL, $absence->cancelAsOf(new \DateTimeImmutable('2026-12-18')));
+        $this->assertSame(Absence::STATUS_CANCELLED, $absence->getStatus());
+    }
+
+    public function testCancelarSolicitudPendienteYaTerminadaNoLaToca(): void
+    {
+        $absence = (new Absence())
+            ->setStatus(Absence::STATUS_REQUESTED)
+            ->setStartDate(new \DateTimeImmutable('2026-12-16'))
+            ->setEndDate(new \DateTimeImmutable('2026-12-17'));
+
+        $this->assertSame(Absence::CANCEL_TOO_LATE, $absence->cancelAsOf(new \DateTimeImmutable('2026-12-18')));
+        $this->assertSame(Absence::STATUS_REQUESTED, $absence->getStatus());
+    }
+
     public function testCancelarAusenciaQueTerminoAyerEsDemasiadoTarde(): void
     {
         $absence = (new Absence())
