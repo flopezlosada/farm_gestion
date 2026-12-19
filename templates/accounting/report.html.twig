@@ -60,14 +60,25 @@
         /* El móvil fuerza display: table-row en las filas (acc-keep), que le gana al [hidden]. */
         .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
         .acc-fold__count { font-size: 11px; font-weight: 500; color: var(--prl-ink-faint, #8d8773); }
-        /* Móvil: seis columnas no caben en 320px. Se quedan Partida, Previsto, Real y
-           Diferencia (lo que dice cómo vamos); la barra «Ejecutado» repite las cifras y
-           «Previsto al año» se ve en el detalle de cada partida. Las cabeceras se parten. */
+        /* Móvil: seis columnas no caben en 320px. Cada partida pasa a tarjeta: el nombre
+           arriba y debajo Previsto, Real y Diferencia con su etiqueta. La barra «Ejecutado»
+           repite las cifras y «Previsto al año» queda sólo en escritorio. */
         @media (max-width: 768px) {
-            #partidas .prl-table th:nth-child(n+5), #partidas .prl-table td:nth-child(n+5) { display: none; }
-            #partidas .prl-table th, #partidas .prl-table td { padding-left: 6px; padding-right: 6px; font-size: 12px; white-space: normal; }
-            #partidas .prl-table th { letter-spacing: 0.04em; vertical-align: bottom; }
-            #partidas .prl-table td.acc-num { white-space: nowrap; }
+            #partidas .prl-table thead { display: none; }
+            #partidas .prl-table tbody tr, #partidas .prl-table tfoot tr {
+                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 10px 12px;
+            }
+            #partidas .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
+            #partidas .prl-table td { padding: 0; font-size: 13px; white-space: normal; border: 0; }
+            #partidas .prl-table td:first-child { grid-column: 1 / -1; font-size: 14px; }
+            #partidas .prl-table td:nth-child(n+5) { display: none; }
+            #partidas .prl-table td.acc-num { white-space: nowrap; text-align: left; }
+            #partidas .prl-table td[data-label]::before {
+                content: attr(data-label); display: block; margin-bottom: 1px;
+                font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500;
+                color: var(--prl-ink-faint, #8d8773);
+            }
+            #partidas .prl-table tbody tr + tr, #partidas .prl-table tbody + tbody tr:first-child { border-top: 1px solid var(--prl-line, #ebe7dd); }
         }
         .acc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 18px 0; }
     </style>
@@ -173,9 +184,9 @@
                                 <span class="acc-fold__count">{{ group.categories|length }}</span>
                             </button>
                         </td>
-                        <td class="acc-num">{{ fmt.money(group.budgetToDate, false) }}</td>
-                        <td class="acc-num">{{ fmt.money(group.actualToDate, false) }}</td>
-                        <td class="acc-num">{{ fmt.money(group.deviation, true) }}</td>
+                        <td class="acc-num" data-label="Previsto">{{ fmt.money(group.budgetToDate, false) }}</td>
+                        <td class="acc-num" data-label="Real">{{ fmt.money(group.actualToDate, false) }}</td>
+                        <td class="acc-num" data-label="Diferencia">{{ fmt.money(group.deviation, true) }}</td>
                         <td class="tight">
                             {% if pct is not null %}
                                 <span class="acc-bar" title="{{ pct }}% de lo previsto para todo el año">
@@ -188,9 +199,9 @@
                     {% for cat in group.categories %}
                         <tr class="acc-cat-row" hidden>
                             <td class="acc-muted"><a href="{{ path('accounting_category_show', { id: cat.id, year: year }) }}">{{ cat.name }}</a></td>
-                            <td class="acc-num acc-muted">{{ fmt.money(cat.budgetToDate, false) }}</td>
-                            <td class="acc-num">{{ fmt.money(cat.actualToDate, false) }}</td>
-                            <td class="acc-num">{{ fmt.money(cat.deviation, true) }}</td>
+                            <td class="acc-num acc-muted" data-label="Previsto">{{ fmt.money(cat.budgetToDate, false) }}</td>
+                            <td class="acc-num" data-label="Real">{{ fmt.money(cat.actualToDate, false) }}</td>
+                            <td class="acc-num" data-label="Diferencia">{{ fmt.money(cat.deviation, true) }}</td>
                             <td></td>
                             <td class="acc-num acc-muted">{{ fmt.money(cat.budgetTotal, false) }}</td>
                         </tr>
@@ -205,9 +216,9 @@
                 <tfoot>
                     <tr>
                         <td>Resultado</td>
-                        <td class="acc-num">{{ fmt.money(tracked.result.budgetToDate, false) }}</td>
-                        <td class="acc-num">{{ fmt.money(tracked.result.actualToDate, false) }}</td>
-                        <td class="acc-num">{{ fmt.money(tracked.result.deviation, true) }}</td>
+                        <td class="acc-num" data-label="Previsto">{{ fmt.money(tracked.result.budgetToDate, false) }}</td>
+                        <td class="acc-num" data-label="Real">{{ fmt.money(tracked.result.actualToDate, false) }}</td>
+                        <td class="acc-num" data-label="Diferencia">{{ fmt.money(tracked.result.deviation, true) }}</td>
                         <td></td>
                         <td class="acc-num">{{ fmt.money(tracked.result.budgetTotal, false) }}</td>
                     </tr>
