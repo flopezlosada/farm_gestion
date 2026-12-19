@@ -1,0 +1,120 @@
+/* Pantalla de Configuración (/gestion/settings): lista por temas, filas
+   desplegables, estado de las tareas y barra de guardado. */
+/* `hidden` pierde contra cualquier `display` del autor: sin esto, el
+   buscador no lograba ocultar las filas (que son grid). */
+.cfg-layout [hidden] { display: none !important; }
+.cfg-layout { max-width: 880px; }
+
+/* Barra de herramientas: búsqueda y, si hace falta, el aviso. */
+.cfg-search-wrap { position: relative; }
+.cfg-search-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--csa-ink-muted); pointer-events: none; }
+.cfg-search { width: 100%; height: 44px; padding: 0 16px 0 42px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-lg); background: var(--csa-surface); font: inherit; font-size: var(--csa-fs-base); color: var(--csa-ink); box-shadow: var(--csa-shadow-sm); transition: border-color var(--csa-t-fast), box-shadow var(--csa-t-fast); }
+.cfg-search::placeholder { color: var(--csa-ink-muted); }
+.cfg-search:focus { outline: none; border-color: var(--csa-green); box-shadow: 0 0 0 3px var(--csa-green-soft); }
+
+.cfg-health { display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-2); margin: var(--csa-sp-3) 0 0; font-size: var(--csa-fs-sm); color: var(--csa-ink-soft); }
+.cfg-health__what { display: inline-flex; align-items: center; gap: 6px; color: var(--csa-ink); }
+.cfg-health__what::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--csa-terracotta); }
+.cfg-health a { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: var(--csa-radius-pill); background: var(--csa-surface); border: 1px solid var(--csa-rule); color: var(--csa-ink); text-decoration: none; transition: border-color var(--csa-t-fast), background var(--csa-t-fast); }
+.cfg-health a:hover, .cfg-health a:focus-visible { border-color: var(--csa-terracotta); background: #fff8f4; }
+.cfg-health a b { font-weight: 400; color: var(--csa-terracotta); }
+
+/* Tema */
+.cfg-topic { margin-top: var(--csa-sp-8); }
+.cfg-topic__title { font-family: var(--csa-serif); font-weight: 400; font-size: var(--csa-fs-2xl); letter-spacing: -0.01em; margin: 0; }
+.cfg-topic__lead { color: var(--csa-ink-soft); margin: 4px 0 0; max-width: 62ch; }
+.cfg-block { margin-top: var(--csa-sp-8); }
+.cfg-layout .cfg-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 var(--csa-sp-2) var(--csa-sp-1); font-family: var(--csa-sans); font-size: var(--csa-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--csa-ink-soft); }
+.cfg-layout .cfg-section span { font-weight: 400; color: var(--csa-ink-muted); }
+.cfg-list { background: var(--csa-surface); border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-lg); box-shadow: var(--csa-shadow-sm); overflow: hidden; }
+
+/* Fila: texto | estado (tareas) | control | flecha. El control y la
+   flecha caen en la misma vertical en todas las filas. */
+.cfg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 36px; grid-template-areas: "main meta control caret"; align-items: center; column-gap: var(--csa-sp-4); padding: var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-5); border-top: 1px solid var(--csa-rule-soft); transition: background var(--csa-t-fast); }
+.cfg-list > .cfg-row:first-child { border-top: 0; }
+.cfg-row__main { grid-area: main; min-width: 0; }
+.cfg-row__meta { grid-area: meta; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-2); min-width: 250px; }
+.cfg-row__control { grid-area: control; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-4); }
+.cfg-caret { grid-area: caret; }
+.cfg-row__wide { grid-column: 1 / -1; margin-top: var(--csa-sp-3); }
+.cfg-row__wide .csa-input { width: 100%; }
+.cfg-row__panel { grid-column: 1 / -1; display: none; }
+
+.cfg-layout .cfg-row__label { display: block; font-family: var(--csa-sans); font-weight: 400; font-size: var(--csa-fs-base); line-height: var(--csa-lh-snug); color: var(--csa-ink); }
+.cfg-row__desc { display: block; margin-top: 2px; font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); color: var(--csa-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Desplegable: la fila entera (texto y estado) es el botón; la flecha
+   es la pista visible y el foco de teclado. */
+[data-cfg-expandable] > .cfg-row__main, [data-cfg-expandable] > .cfg-row__meta { cursor: pointer; }
+[data-cfg-expandable]:not(.is-open):hover { background: var(--csa-bg); }
+.cfg-caret { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--csa-radius-md); background: none; color: var(--csa-ink-muted); cursor: pointer; transition: background var(--csa-t-fast), color var(--csa-t-fast); }
+.cfg-caret svg { transition: transform var(--csa-t-normal); }
+.cfg-caret:hover { background: var(--csa-surface-alt); color: var(--csa-ink); }
+.cfg-caret:focus-visible { outline: 2px solid var(--csa-green); outline-offset: 1px; }
+.is-open > .cfg-caret { color: var(--csa-ink); }
+.is-open > .cfg-caret svg { transform: rotate(180deg); }
+.is-open > .cfg-row__main .cfg-row__desc { display: none; }
+.cfg-row__full { max-width: 68ch; font-size: var(--csa-fs-sm); line-height: var(--csa-lh-normal); color: var(--csa-ink-soft); }
+.is-open > .cfg-row__panel { display: block; padding: var(--csa-sp-1) 0 var(--csa-sp-2); }
+
+/* Controles */
+.cfg-num { display: inline-flex; align-items: center; gap: var(--csa-sp-2); }
+.cfg-num__input, .cfg-time__input { height: 36px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); font: inherit; font-size: var(--csa-fs-base); font-variant-numeric: tabular-nums; color: var(--csa-ink); transition: border-color var(--csa-t-fast), box-shadow var(--csa-t-fast); }
+.cfg-num__input { width: 72px; padding: 0 10px; text-align: right; }
+.cfg-step { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); color: var(--csa-ink-soft); cursor: pointer; transition: background var(--csa-t-fast), color var(--csa-t-fast); }
+.cfg-step:hover { background: var(--csa-surface-alt); color: var(--csa-ink); }
+.cfg-step:focus-visible { outline: 2px solid var(--csa-green); outline-offset: 1px; }
+.cfg-num__input::-webkit-inner-spin-button, .cfg-num__input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.cfg-num__input { -moz-appearance: textfield; appearance: textfield; }
+.cfg-row__tag { margin-left: 6px; padding: 1px 8px; border-radius: var(--csa-radius-pill); background: var(--csa-surface-alt); font-size: var(--csa-fs-xs); color: var(--csa-ink-soft); white-space: nowrap; }
+.cfg-example { max-width: 68ch; margin: 0; padding: var(--csa-sp-2) var(--csa-sp-3); border-radius: var(--csa-radius-md); background: var(--csa-surface-alt); font-size: var(--csa-fs-sm); color: var(--csa-ink); }
+.cfg-num__unit { min-width: 38px; color: var(--csa-ink-muted); font-size: var(--csa-fs-sm); }
+.cfg-time { display: inline-flex; align-items: center; gap: 4px; color: var(--csa-ink-muted); }
+.cfg-time__input { width: 44px; padding: 0; text-align: center; }
+.cfg-num__input:focus, .cfg-time__input:focus { outline: none; border-color: var(--csa-green); box-shadow: 0 0 0 3px var(--csa-green-soft); }
+
+/* Interruptor apagado: contorno gris, que se lea "apagado" y no
+   "deshabilitado" como el carril beige. */
+.cfg-layout .csa-toggle__input:not(:checked) ~ .csa-toggle__track { background: var(--csa-surface); box-shadow: inset 0 0 0 1.5px #b9bab4; }
+.cfg-layout .csa-toggle__input:not(:checked) ~ .csa-toggle__track .csa-toggle__thumb { background: #9a9b95; box-shadow: none; }
+
+/* Tarea: el estado va en insignias y la antigüedad en gris. Lo que pide
+   atención lo dice su insignia, sin pintar bloques ni filetes. */
+.cfg-row__meta .csa-badge { white-space: nowrap; }
+.cfg-task__age { min-width: 78px; text-align: right; font-size: var(--csa-fs-sm); color: var(--csa-ink-muted); white-space: nowrap; }
+.cfg-row__warn { display: block; margin-top: var(--csa-sp-1); }
+
+/* Panel de una tarea */
+.cfg-row > .cfg-row__panel > * { margin: 0; }
+.cfg-row > .cfg-row__panel > * + * { margin-top: var(--csa-sp-4); }
+.cfg-task__detail { margin: 0; padding: var(--csa-sp-3) var(--csa-sp-4); border-radius: var(--csa-radius-md); background: var(--csa-surface-alt); color: var(--csa-ink); }
+.cfg-attached { border: 1px solid var(--csa-rule-soft); border-radius: var(--csa-radius-md); background: var(--csa-bg); }
+.cfg-attached .cfg-row { padding: var(--csa-sp-3) var(--csa-sp-4); }
+.cfg-attached .cfg-row:first-child { border-top: 0; }
+.cfg-attached [data-cfg-expandable]:not(.is-open):hover { background: var(--csa-surface-alt); }
+.cfg-facts { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2) var(--csa-sp-8); margin: 0; font-size: var(--csa-fs-sm); }
+.cfg-facts div { display: flex; gap: 6px; }
+.cfg-facts dt { color: var(--csa-ink-soft); font-weight: 400; }
+.cfg-facts dd { margin: 0; color: var(--csa-ink); font-weight: 400; }
+.cfg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-3); }
+.cfg-btn-run { background: var(--csa-surface); color: var(--csa-green); border: 1px solid var(--csa-green); }
+.cfg-btn-run:hover, .cfg-btn-run:focus { background: var(--csa-green); color: #fff; }
+.cfg-link-btn { border: 0; background: none; padding: 6px 4px; color: var(--csa-green); font: inherit; font-size: var(--csa-fs-sm); cursor: pointer; }
+.cfg-link-btn:hover { text-decoration: underline; }
+
+.cfg-empty { color: var(--csa-ink-soft); padding: var(--csa-sp-8); text-align: center; }
+
+/* Guardar: barra fija que sólo aparece con cambios sin guardar. */
+.cfg-savebar { position: sticky; bottom: var(--csa-sp-4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-3); margin-top: var(--csa-sp-6); padding: var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-3) var(--csa-sp-5); border-radius: var(--csa-radius-lg); background: var(--csa-ink); color: #fff; box-shadow: var(--csa-shadow-lg); }
+.cfg-savebar[hidden] { display: none; }
+.cfg-savebar__text { flex: 1; font-size: var(--csa-fs-base); }
+.cfg-savebar .csa-btn--ghost { color: #fff; border: 1px solid rgba(255, 255, 255, .35); }
+.cfg-dirty, .cfg-inner-dirty { margin-left: 8px; font-size: var(--csa-fs-xs); color: var(--csa-amber); white-space: nowrap; }
+
+/* Pantallas estrechas: el estado baja a su propia línea. */
+@media (max-width: 860px) {
+    .cfg-row { grid-template-columns: minmax(0, 1fr) auto 36px; grid-template-areas: "main control caret"; padding-left: var(--csa-sp-4); }
+    .cfg-row--task { grid-template-areas: "main control caret" "meta meta meta"; }
+    .cfg-row__meta { min-width: 0; justify-content: flex-start; margin-top: var(--csa-sp-2); }
+    .cfg-task__age { text-align: left; min-width: 0; }
+}

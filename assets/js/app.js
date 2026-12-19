@@ -40,6 +40,10 @@ require('./csa-validate.js');
 // [data-csa-show-when]). Sin JS se ven todos. Ver assets/js/csa-reveal.js.
 require('./csa-reveal.js');
 
+// Pantalla de Configuración: temas, buscador, filas desplegables, −/+ y ejemplos
+// (opt-in por [data-cfg-form]). Ver assets/js/csa-settings.js.
+require('./csa-settings.js');
+
 // Añadir y quitar filas de una colección de formulario (opt-in por
 // [data-csa-collection]). Sin JS se ven las filas que pintó el servidor.
 // Ver assets/js/csa-collection.js.
