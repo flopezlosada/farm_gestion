@@ -3,7 +3,7 @@
 namespace App\Tests\Mailer;
 
 use App\Entity\NotificationLog;
-use App\Mailer\RecordingMailer;
+use App\Mailer\RateLimitedMailer;
 use App\Repository\NotificationLogRepository;
 use App\Service\AppSettings;
 use App\Service\Notification\NotificationRecorder;
@@ -49,15 +49,19 @@ class MailerDecoratorChainTest extends KernelTestCase
         parent::tearDown();
     }
 
-    /** El servicio que recibe quien manda un correo es el que registra. */
-    public function testElMailerDeLaAppEsElQueRegistra(): void
+    /**
+     * El servicio que recibe quien manda un correo es el del cupo horario, por
+     * fuera de la bitácora: un correo aplazado no ha salido y no debe figurar
+     * como enviado hasta que salga de verdad.
+     */
+    public function testElMailerDeLaAppEsElDelCupoHorario(): void
     {
         self::bootKernel();
 
         $this->assertInstanceOf(
-            RecordingMailer::class,
+            RateLimitedMailer::class,
             self::getContainer()->get(MailerInterface::class),
-            'La bitácora tiene que ser el decorador de fuera; si no, no ve lo que el interruptor descarta.'
+            'El cupo tiene que ser el decorador de fuera; si no, lo aplazado figuraría como enviado.'
         );
     }
 

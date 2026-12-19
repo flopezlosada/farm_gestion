@@ -2,6 +2,7 @@
 
 namespace App\Tests\Service\Notification;
 
+use App\Entity\CronRun;
 use App\Entity\NotificationLog;
 use App\Repository\NotificationLogRepository;
 use App\Service\Cron\CronRunContext;
@@ -115,6 +116,28 @@ class NotificationRecorderTest extends KernelTestCase
         }
 
         $this->assertSame('cron.pickup_reminder', $this->lastLog()?->getTaskKey());
+    }
+
+    /**
+     * El apunte dice si lo provocó el reloj o una persona: es lo que permite
+     * repartir el cupo horario del correo contando lo ya enviado.
+     */
+    public function testApuntaElOrigenSegunQuienLoLanza(): void
+    {
+        self::bootKernel();
+        $context = self::getContainer()->get(CronRunContext::class);
+        $recorder = self::getContainer()->get(NotificationRecorder::class);
+
+        $recorder->sent(NotificationLog::CHANNEL_EMAIL, 'test_recorder', 'quien@test.org', 'Sin tarea');
+        $this->assertSame('manual', $this->lastLog()?->getOrigin());
+
+        $context->enter('cron.pickup_reminder', null, CronRun::TRIGGER_TICK);
+        try {
+            $recorder->sent(NotificationLog::CHANNEL_EMAIL, 'test_recorder', 'quien@test.org', 'Con tarea');
+        } finally {
+            $context->leave();
+        }
+        $this->assertSame('automatic', $this->lastLog()?->getOrigin());
     }
 
     private function lastLog(): ?NotificationLog
