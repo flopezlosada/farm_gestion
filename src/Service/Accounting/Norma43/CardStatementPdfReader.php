@@ -2,9 +2,6 @@
 
 namespace App\Service\Accounting\Norma43;
 
-use Smalot\PdfParser\Config;
-use Smalot\PdfParser\Parser;
-
 /**
  * Lee el «Extracto liquidación de tarjeta de crédito» en PDF que da Fiare (lo único que
  * deja bajar de la tarjeta) y lo deja en las mismas piezas que un Norma 43: así las
@@ -28,9 +25,6 @@ use Smalot\PdfParser\Parser;
  */
 class CardStatementPdfReader
 {
-    /** Marca del contenedor PDF. */
-    private const SIGNATURE = '%PDF-';
-
     /** El título del extracto, para no tomar por tarjeta cualquier PDF. */
     private const TITLE = 'TARJETA DE CRÉDITO';
 
@@ -49,9 +43,6 @@ class CardStatementPdfReader
         'credits' => '/RECIBO ANTERIOR\s+([\d.]+,\d{2})/u',
     ];
 
-    /** Lo más que se deja descomprimir de cada parte del PDF: el extracto ocupa mucho menos. */
-    private const DECODE_MEMORY_LIMIT = 16 * 1024 * 1024;
-
     /** La referencia del movimiento: sólo cifras. */
     private const REFERENCE_PATTERN = '/^\d{6,}$/';
 
@@ -62,7 +53,7 @@ class CardStatementPdfReader
      */
     public static function looksLikePdf(string $raw): bool
     {
-        return str_starts_with($raw, self::SIGNATURE);
+        return PdfText::isPdf($raw);
     }
 
     /**
@@ -75,7 +66,7 @@ class CardStatementPdfReader
      */
     public function read(string $raw): Norma43File
     {
-        return self::fromText(self::text($raw));
+        return self::fromText(PdfText::extract($raw));
     }
 
     /**
@@ -102,23 +93,6 @@ class CardStatementPdfReader
 
         // En el libro, lo dispuesto es lo que se debe: negativo.
         return new Norma43File([new Norma43Account('', '', '', $from, $to, -$opening, -$balance, '', $movements)], []);
-    }
-
-    /**
-     * El texto de todas las páginas.
-     *
-     * @throws Norma43Exception
-     */
-    private static function text(string $raw): string
-    {
-        $config = new Config();
-        $config->setDecodeMemoryLimit(self::DECODE_MEMORY_LIMIT);
-        try {
-            return (new Parser([], $config))->parseContent($raw)->getText();
-        } catch (\Throwable $e) {
-            // Un PDF roto hace fallar al lector de muchas maneras, no sólo con excepciones.
-            throw new Norma43Exception('No se puede leer el PDF: bájalo otra vez de la app de Fiare.', 0, $e);
-        }
     }
 
     /**
