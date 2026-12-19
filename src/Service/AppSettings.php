@@ -1122,7 +1122,8 @@ class AppSettings
             'default' => true,
         ],
         self::EMAIL_VACATION_BALANCE => [
-            'group' => 'Emails internos',
+            'group' => SettingsTopic::Staff,
+            'task' => self::CRON_VACATION_CARRYOVER,
             'label' => 'Avisar por correo de los días de vacaciones por caducar',
             'help' => 'Los días de vacaciones que sobran de un año pasan al siguiente y caducan el 31 de marzo. Este correo avisa de ello a cada trabajador con días por gastar y, en un resumen, a quien tenga permiso de escritura de personal. Apagado, los avisos siguen llegando a la bandeja y al móvil.',
             'default' => true,
@@ -1373,7 +1374,7 @@ class AppSettings
             'default' => true,
         ],
         self::CRON_VACATION_CARRYOVER => [
-            'group' => 'Tareas programadas',
+            'group' => SettingsTopic::Staff,
             'label' => 'Avisar de las vacaciones arrastradas que caducan',
             'help' => 'El 2 de enero, el 15 de febrero y el 15 de marzo avisa a cada trabajador con días de vacaciones del año pasado sin gastar, por bandeja, móvil y correo, y a quien gestiona el personal con un resumen (app:send-vacation-carryover-notices). Cada aviso sale una sola vez por persona.',
             'default' => true,
