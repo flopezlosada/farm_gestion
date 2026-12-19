@@ -173,14 +173,28 @@ class LaboralDashboardTest extends WebTestCase
         $this->assertStringContainsString('de Personal apagado', $admin->filter('.dash-section')->text());
     }
 
-    /** Sin meses con registro, la pantalla de pendientes lo dice en vez de enseñar tarjetas vacías. */
+    /** Sin trabajadores no hay meses con registro: la pantalla de pendientes lo dice en vez de enseñar tarjetas vacías. */
     public function testLaPantallaDePendientesSinNadaLoDice(): void
     {
+        $this->em->remove($this->worker);
+        $this->em->flush();
+
         $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL']));
         $crawler = $this->client->request('GET', '/gestion/staff/close/pending');
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('No falta nada', $crawler->text());
+    }
+
+    /** Un trabajador dado de alta con meses ya cerrados sin aprobar sale en la lista, con enlace a su ficha. */
+    public function testLaPantallaDePendientesListaLosMesesSinAprobar(): void
+    {
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL']));
+        $crawler = $this->client->request('GET', '/gestion/staff/close/pending');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('No falta nada', $crawler->text());
+        $this->assertGreaterThan(0, $crawler->filter(sprintf('.cp-row__name[href="/gestion/staff/%d"]', $this->worker->getId()))->count());
     }
 
     /** Con el módulo apagado no se habla de él. */
