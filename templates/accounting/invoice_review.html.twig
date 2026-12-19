@@ -70,9 +70,15 @@
         .inv-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 var(--csa-sp-4, 16px); font-size: 13px; color: var(--csa-ink-soft, #6b6b6b); }
         .inv-nav__side { min-width: 0; }
         @media (max-width: 900px) {
-            .inv-review { grid-template-columns: 1fr; }
+            .inv-review { grid-template-columns: minmax(0, 1fr); }
             .inv-doc { position: static; }
             .inv-doc iframe { height: 60vh; }
+        }
+        @media (max-width: 560px) {
+            .inv-taxline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .inv-provider { grid-template-columns: minmax(0, 1fr); }
+            .inv-facts dt { float: none; width: auto; }
+            .inv-facts dd { margin-left: 0; }
         }
     </style>
 {% endblock %}
