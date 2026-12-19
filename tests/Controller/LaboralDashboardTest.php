@@ -102,7 +102,7 @@ class LaboralDashboardTest extends WebTestCase
 
         $section = $this->personalSection($this->user(['ROLE_GESTION_LABORAL']));
 
-        $this->assertStringContainsString('Nada pendiente', $section->text());
+        $this->assertStringContainsString('Todo al día', $section->text());
     }
 
     /** El admin ve su portada de gobierno, no la del personal. */
@@ -135,6 +135,66 @@ class LaboralDashboardTest extends WebTestCase
         $this->client->request('GET', '/gestion/staff/panel');
 
         $this->assertResponseStatusCodeSame(403);
+    }
+
+    /** Una baja sin fecha de alta se ve en el panel hasta que se da el alta. */
+    public function testUnaBajaSinAltaSaleEnElPanel(): void
+    {
+        $this->openSickLeave();
+
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL_EDIT']));
+        $crawler = $this->client->request('GET', '/gestion/staff/panel');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Trabajadora Portada sigue de baja', $crawler->filter('.dash-section')->text());
+    }
+
+    /** Un trabajador sin tipo de jornada aparece en «Conviene revisar», con enlace a su ficha. */
+    public function testUnTrabajadorSinTipoDeJornadaSaleParaRevisar(): void
+    {
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL_EDIT']));
+        $crawler = $this->client->request('GET', '/gestion/staff/panel');
+
+        $this->assertStringContainsString('Falta el tipo de jornada de Trabajadora Portada', $crawler->filter('.dash-section')->text());
+        $this->assertCount(1, $crawler->filter(sprintf('a.dash-row[href="/gestion/staff/%d/edit"]', $this->worker->getId())));
+    }
+
+    /** Los avisos apagados y los festivos sólo se ofrecen al admin. */
+    public function testLosAvisosApagadosSonCosaDelAdmin(): void
+    {
+        static::getContainer()->get(AppSettings::class)->setBool(AppSettings::CRON_STAFF_GAPS_DIGEST, false);
+
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL_EDIT']));
+        $manager = $this->client->request('GET', '/gestion/staff/panel');
+        $this->client->loginUser($this->user(['ROLE_ADMIN']));
+        $admin = $this->client->request('GET', '/gestion/staff/panel');
+
+        $this->assertStringNotContainsString('apagado', $manager->filter('.dash-section')->text());
+        $this->assertStringContainsString('de Personal apagado', $admin->filter('.dash-section')->text());
+    }
+
+    /** Sin trabajadores no hay meses con registro: la pantalla de pendientes lo dice en vez de enseñar tarjetas vacías. */
+    public function testLaPantallaDePendientesSinNadaLoDice(): void
+    {
+        $this->em->remove($this->worker);
+        $this->em->flush();
+
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL']));
+        $crawler = $this->client->request('GET', '/gestion/staff/close/pending');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('No falta nada', $crawler->text());
+    }
+
+    /** Un trabajador dado de alta con meses ya cerrados sin aprobar sale en la lista, con enlace a su ficha. */
+    public function testLaPantallaDePendientesListaLosMesesSinAprobar(): void
+    {
+        $this->client->loginUser($this->user(['ROLE_GESTION_LABORAL']));
+        $crawler = $this->client->request('GET', '/gestion/staff/close/pending');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('No falta nada', $crawler->text());
+        $this->assertGreaterThan(0, $crawler->filter(sprintf('.cp-row__name[href="/gestion/staff/%d"]', $this->worker->getId()))->count());
     }
 
     /** Con el módulo apagado no se habla de él. */
@@ -187,6 +247,21 @@ class LaboralDashboardTest extends WebTestCase
         $this->em->flush();
 
         return $user;
+    }
+
+    /** Una baja médica aprobada sin fecha de alta. */
+    private function openSickLeave(): Absence
+    {
+        $absence = (new Absence())
+            ->setWorker($this->worker)
+            ->setType(Absence::TYPE_SICK_LEAVE)
+            ->setStatus(Absence::STATUS_APPROVED)
+            ->setStartDate(new \DateTimeImmutable('2026-12-01'))
+            ->setEndDate(null);
+        $this->em->persist($absence);
+        $this->em->flush();
+
+        return $absence;
     }
 
     /**

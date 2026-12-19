@@ -63,6 +63,21 @@ class WorkMonthCloseController extends AbstractController
     }
 
     /**
+     * Lo que falta para poder aprobar, de todos los meses cerrados a la vez: cada
+     * mes con trabajadores sin aprobar, y en cada uno los días por explicar.
+     *
+     * @param WorkMonthClosing $closing
+     * @return Response
+     */
+    #[Route('/pending', name: 'staff_close_pending', methods: ['GET'])]
+    public function pending(WorkMonthClosing $closing): Response
+    {
+        return $this->render('staff/close_pending.html.twig', [
+            'months' => $closing->pendingSince($this->now()->setTime(0, 0)),
+        ]);
+    }
+
+    /**
      * Aprueba el mes de un trabajador.
      *
      * @param Request          $request

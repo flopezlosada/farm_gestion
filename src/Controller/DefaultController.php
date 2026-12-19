@@ -72,7 +72,7 @@ class DefaultController extends AbstractController
                 $dash['comunicacion'] = $this->comunicacionSummary($em);
             }
             if ($this->isGranted('ROLE_GESTION_LABORAL') && $this->isGranted('FEATURE_LABORAL')) {
-                $dash['laboral'] = $laboral->build();
+                $dash['laboral'] = $laboral->build(new \DateTimeImmutable('today', new \DateTimeZone('Europe/Madrid')), false);
             }
         }
 
