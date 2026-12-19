@@ -93,15 +93,11 @@ class MonthlyOperativeOrderResolverTest extends TestCase
 
     /**
      * Cuando admin traslada un reparto a OTRO MES (festivo de fin de mes:
-     * 1-may → 30-abr), esa entrega cuenta en el mes de su fecha FÍSICA (abril),
-     * no en el del Basket (mayo). Así mayo queda con 4 viernes y un mensual
-     * day=4 recoge el 29-may (su último real), no el 22.
-     *
-     * Regresión del bug que descuadraba los meses de 5 viernes con festivo
-     * trasladado al mes anterior: el resolver contaba 5 entregas en mayo y
-     * un day=4 caía en el 4º de 5 (22-may) en vez del 29.
+     * 1-may → 30-abr), esa entrega sigue siendo del mes de su día normal
+     * (mayo): el traslado cambia el día físico, no el mes al que pertenece.
+     * Mayo conserva sus 5 posiciones y el 1-may es la 1ª.
      */
-    public function testOperativeOrderForNodeTrasladoAMesAnteriorSacaLaEntregaDelMes(): void
+    public function testOperativeOrderForNodeTrasladoAMesAnteriorConservaElMesDeLaEntrega(): void
     {
         $baskets = $this->mayoBaskets();
         $torremocha = $this->makeNode('Torremocha', 5, Node::CADENCE_WEEKLY);
@@ -112,12 +108,9 @@ class MonthlyOperativeOrderResolverTest extends TestCase
 
         $resolver = $this->makeResolverWithExceptions($baskets, [1 => $traslado]);
 
-        // El 1-may, trasladado al 30-abr, sale de mayo: el orden de mayo
-        // arranca en el 8 y el 29 es el 4º (último real del mes).
-        $this->assertSame(1, $resolver->operativeOrderForNode($baskets[1], $torremocha));  // 8-may
-        $this->assertSame(2, $resolver->operativeOrderForNode($baskets[2], $torremocha));  // 15-may
-        $this->assertSame(3, $resolver->operativeOrderForNode($baskets[3], $torremocha));  // 22-may
-        $this->assertSame(4, $resolver->operativeOrderForNode($baskets[4], $torremocha));  // 29-may → 4
+        $this->assertSame(1, $resolver->operativeOrderForNode($baskets[0], $torremocha));  // 1-may (→30-abr)
+        $this->assertSame(2, $resolver->operativeOrderForNode($baskets[1], $torremocha));  // 8-may
+        $this->assertSame(5, $resolver->operativeOrderForNode($baskets[4], $torremocha));  // 29-may
     }
 
     /**
@@ -183,11 +176,11 @@ class MonthlyOperativeOrderResolverTest extends TestCase
     }
 
     /**
-     * El traslado a otro mes saca la entrega del conteo base igual que del
-     * operativo (regresión del festivo 1-may → 30-abr): mayo queda con 4
-     * posiciones y day=4 sirve en el 29-may.
+     * El traslado a otro mes no saca la entrega del conteo base: el 1-may
+     * (entregado el 30-abr) sigue siendo la 1ª de mayo, de modo que mayo tiene
+     * 5 posiciones y la última (+5/-1) es el 29-may.
      */
-    public function testOrdersServedByTrasladoAMesAnteriorSacaLaEntregaDelMes(): void
+    public function testOrdersServedByTrasladoAMesAnteriorConservaElMesDeLaEntrega(): void
     {
         $baskets = $this->mayoBaskets();
         $torremocha = $this->makeNode('Torremocha', 5, Node::CADENCE_WEEKLY);
@@ -198,10 +191,96 @@ class MonthlyOperativeOrderResolverTest extends TestCase
 
         $resolver = $this->makeResolverWithExceptions($baskets, [1 => $traslado]);
 
-        // Mayo queda con 4 posiciones: el 8-may es la 1ª (+1/-4) y el 29-may
-        // la 4ª, que ahora es la ÚLTIMA del mes (+4/-1).
-        $this->assertSame([-4, 1], $resolver->ordersServedBy($baskets[1], $torremocha));
-        $this->assertSame([-1, 4], $resolver->ordersServedBy($baskets[4], $torremocha));
+        $this->assertSame([-5, 1], $resolver->ordersServedBy($baskets[0], $torremocha));
+        $this->assertSame([-4, 2], $resolver->ordersServedBy($baskets[1], $torremocha));
+        $this->assertSame([-1, 5], $resolver->ordersServedBy($baskets[4], $torremocha));
+    }
+
+    /**
+     * El viernes 1-ene se entrega el 30-dic por festivo. Es del mes de su
+     * viernes: la 1ª de enero, y diciembre se queda con sus 4 entregas.
+     */
+    public function testOrdersServedByFestivoDe1DeEneroTrasladadoADiciembreEsDeEnero(): void
+    {
+        $baskets = [
+            $this->makeBasket(1, '2026-12-04'),
+            $this->makeBasket(2, '2026-12-11'),
+            $this->makeBasket(3, '2026-12-18'),
+            $this->makeBasket(4, '2026-12-25'),
+            $this->makeBasket(5, '2027-01-01'),
+            $this->makeBasket(6, '2027-01-08'),
+            $this->makeBasket(7, '2027-01-15'),
+            $this->makeBasket(8, '2027-01-22'),
+            $this->makeBasket(9, '2027-01-29'),
+        ];
+        $torremocha = $this->makeNode('Torremocha', 5, Node::CADENCE_WEEKLY);
+
+        $traslado = new DeliveryException();
+        $traslado->setBasket($baskets[4]);
+        $traslado->setShiftedDate(new \DateTime('2026-12-30'));
+
+        $resolver = $this->makeResolverWithExceptions($baskets, [5 => $traslado]);
+
+        $this->assertSame([-5, 1], $resolver->ordersServedBy($baskets[4], $torremocha));  // 1-ene (→30-dic)
+        $this->assertSame([-4, 2], $resolver->ordersServedBy($baskets[5], $torremocha));  // 8-ene
+        $this->assertSame([-1, 4], $resolver->ordersServedBy($baskets[3], $torremocha));  // 25-dic, última de diciembre
+    }
+
+    /**
+     * Al revés: el viernes 31-dic es festivo y el reparto pasa al 2-ene (o a
+     * cualquier día del mes siguiente). Sigue siendo del mes de su día normal:
+     * la última de diciembre, y enero empieza en el 8.
+     */
+    public function testOrdersServedByFestivoDeFinDeMesTrasladadoAlMesSiguienteSigueSiendoDelMes(): void
+    {
+        $baskets = [
+            $this->makeBasket(1, '2027-12-03'),
+            $this->makeBasket(2, '2027-12-10'),
+            $this->makeBasket(3, '2027-12-17'),
+            $this->makeBasket(4, '2027-12-24'),
+            $this->makeBasket(5, '2027-12-31'),
+            $this->makeBasket(6, '2028-01-07'),
+            $this->makeBasket(7, '2028-01-14'),
+        ];
+        $torremocha = $this->makeNode('Torremocha', 5, Node::CADENCE_WEEKLY);
+
+        $traslado = new DeliveryException();
+        $traslado->setBasket($baskets[4]);
+        $traslado->setShiftedDate(new \DateTime('2028-01-03'));
+
+        $resolver = $this->makeResolverWithExceptions($baskets, [5 => $traslado]);
+
+        $this->assertSame([-1, 5], $resolver->ordersServedBy($baskets[4], $torremocha));  // 31-dic (→3-ene)
+        $this->assertSame([-2, 1], $resolver->ordersServedBy($baskets[5], $torremocha));  // 7-ene
+    }
+
+    /**
+     * Mismo criterio en un nodo que no reparte en viernes: su miércoles día 1
+     * (1-dic-2027) pasa al martes 30-nov y sigue siendo de diciembre.
+     */
+    public function testOrdersServedByNodoDeMiercolesConFestivoDia1TrasladadoAlMesAnteriorSigueSiendoDelMes(): void
+    {
+        $baskets = [
+            $this->makeBasket(1, '2027-11-05'),
+            $this->makeBasket(2, '2027-11-12'),
+            $this->makeBasket(3, '2027-11-19'),
+            $this->makeBasket(4, '2027-11-26'),
+            $this->makeBasket(5, '2027-12-03'),
+            $this->makeBasket(6, '2027-12-10'),
+            $this->makeBasket(7, '2027-12-17'),
+            $this->makeBasket(8, '2027-12-24'),
+            $this->makeBasket(9, '2027-12-31'),
+        ];
+        $nodo = $this->makeNode('Miércoles', 3, Node::CADENCE_WEEKLY);
+
+        $traslado = new DeliveryException();
+        $traslado->setBasket($baskets[4]);
+        $traslado->setShiftedDate(new \DateTime('2027-11-30'));
+
+        $resolver = $this->makeResolverWithExceptions($baskets, [5 => $traslado]);
+
+        $this->assertSame([-5, 1], $resolver->ordersServedBy($baskets[4], $nodo));  // mié 1-dic (→mar 30-nov)
+        $this->assertSame([-1, 4], $resolver->ordersServedBy($baskets[3], $nodo));  // mié 24-nov, última de noviembre
     }
 
     /**
