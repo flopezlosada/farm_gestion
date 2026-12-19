@@ -815,10 +815,6 @@ class AppSettings
             'requires' => [self::FEATURE_LABORAL, self::EMAIL_ENABLED, self::EMAIL_STAFF_MONTH_CLOSE],
             'depends_on' => [],
         ],
-        // A diario: manda el resumen de cada mes aprobado una sola vez, y que lo
-        // pille la pasada siguiente a la aprobación. Sale a los trabajadores, no
-        // al equipo: por eso `confirm`, y sin `needs_recipient` (cada uno tiene
-        // el suyo; un --to lo desviaría todo a quien pulsa).
         // A diario: la tarea decide sola qué escalón toca (2 de enero, 15 de
         // febrero y 15 de marzo) y manda el más alto alcanzado si aún no salió,
         // así un reloj caído no se come el aviso. Va a la bandeja, al móvil y al
@@ -834,6 +830,10 @@ class AppSettings
             'requires' => [self::FEATURE_LABORAL],
             'depends_on' => [],
         ],
+        // A diario: manda el resumen de cada mes aprobado una sola vez, y que lo
+        // pille la pasada siguiente a la aprobación. Sale a los trabajadores, no
+        // al equipo: por eso `confirm`, y sin `needs_recipient` (cada uno tiene
+        // el suyo; un --to lo desviaría todo a quien pulsa).
         self::CRON_STAFF_MONTHLY_SUMMARY => [
             'command' => 'app:send-staff-monthly-summaries',
             'channels' => ['email'],

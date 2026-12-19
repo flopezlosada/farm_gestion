@@ -45,6 +45,18 @@ class VacationBalanceNotifier
     }
 
     /**
+     * ¿Tiene el trabajador cuenta a la que avisar?
+     *
+     * @param Worker $worker El trabajador.
+     *
+     * @return bool
+     */
+    public function canReach(Worker $worker): bool
+    {
+        return null !== $this->workers->accountOf($worker);
+    }
+
+    /**
      * Avisa a un trabajador de que le quedan días arrastrados por gastar.
      *
      * @param Worker          $worker  A quién.
@@ -78,8 +90,8 @@ class VacationBalanceNotifier
      * Avisa a quien gestiona el personal de los trabajadores con días arrastrados
      * por gastar.
      *
-     * @param int                    $year   Año en que caducan.
-     * @param array<string, int>     $owing  Días pendientes por nombre de trabajador.
+     * @param int                                   $year  Año en que caducan.
+     * @param list<array{name: string, days: int}> $owing Días pendientes por trabajador.
      *
      * @return int Cuántos avisos se han dejado en bandejas.
      */
@@ -92,7 +104,7 @@ class VacationBalanceNotifier
         $deadline = VacationBalanceCalculator::deadline($year)->format('d/m/Y');
         $title = sprintf('%d %s con vacaciones de %d por gastar', \count($owing), 1 === \count($owing) ? 'trabajador' : 'trabajadores', $year - 1);
         $lines = [];
-        foreach ($owing as $name => $days) {
+        foreach ($owing as ['name' => $name, 'days' => $days]) {
             $lines[] = sprintf('%s: %d %s', $name, $days, 1 === $days ? 'día' : 'días');
         }
         $body = sprintf('Caducan el %s. %s.', $deadline, implode('; ', $lines));

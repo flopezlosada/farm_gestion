@@ -64,6 +64,39 @@ class VacationBalanceCalculatorTest extends TestCase
         $this->assertSame(22, $balance->carryIn);
     }
 
+    /** Una vacación que cruza el 31 de marzo sólo gasta arrastre con los días hasta esa fecha. */
+    public function testUnaVacacionQueCruzaElTreintaYUnoDeMarzo(): void
+    {
+        // Lun 29 de marzo a vie 2 de abril de 2027: 5 días, 3 hasta el 31.
+        $calc = $this->calculator([2027 => [$this->vacation('2027-03-29', '2027-04-02')]], []);
+
+        $balance = $calc->forYear($this->worker(22), 2027, $this->day('2027-04-01'));
+
+        $this->assertSame(5, $balance->used);
+        $this->assertSame(3, $balance->usedUntilDeadline);
+        $this->assertSame(19, $balance->carryLost());
+        $this->assertSame(20, $balance->remaining());
+    }
+
+    /** El propio 31 de marzo todavía no ha caducado el arrastre. */
+    public function testElTreintaYUnoDeMarzoAunNoCaduca(): void
+    {
+        $balance = $this->calculator([], [])->forYear($this->worker(22), 2027, $this->day('2027-03-31'));
+
+        $this->assertSame(22, $balance->carryPending());
+    }
+
+    /** Pasarse de saldo en un año no arrastra deuda al siguiente. */
+    public function testElSaldoNegativoNoSeArrastra(): void
+    {
+        // 30 días laborables aprobados en 2026 con convenio de 22.
+        $calc = $this->calculator([2026 => [$this->vacation('2026-09-01', '2026-10-12')]], []);
+
+        $balance = $calc->forYear($this->worker(22), 2027, $this->day('2027-01-10'));
+
+        $this->assertSame(0, $balance->carryIn);
+    }
+
     /**
      * @param array<int, list<Absence>> $vacationsByYear Vacaciones aprobadas por año.
      * @param array<int, int>           $extraByYear     Días apuntados por año.

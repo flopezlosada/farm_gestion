@@ -71,6 +71,11 @@ class SendVacationCarryoverNoticesCommand extends AbstractCronCommand
             return $this->nothingToDo('fuera de la temporada de avisos (2 de enero a 31 de marzo)');
         }
 
+        // Fecha FIJA del escalón: la clave de idempotencia incluye el día, y con
+        // «hoy» el mismo aviso saldría cada mañana hasta el siguiente escalón.
+        [$stepMonth, $stepDay] = self::STEPS[$step - 1];
+        $stepDate = new \DateTimeImmutable(sprintf('%d-%02d-%02d', $year, $stepMonth, $stepDay), $madrid);
+
         $owing = [];
         $sent = 0;
         foreach ($this->workers->findActive() as $worker) {
@@ -78,9 +83,14 @@ class SendVacationCarryoverNoticesCommand extends AbstractCronCommand
             if ($balance->carryPending() <= 0) {
                 continue;
             }
-            $owing[$worker->getName()] = $balance->carryPending();
+            $owing[] = ['name' => $worker->getName(), 'days' => $balance->carryPending()];
             $io->writeln(sprintf('· %s: %d día(s) por gastar', $worker->getName(), $balance->carryPending()));
             if ($input->getOption('dry-run')) {
+                continue;
+            }
+            if (!$this->notifier->canReach($worker)) {
+                // Sin cuenta no se apunta como emitido: cuando se le dé acceso, el aviso tiene que salir.
+                $io->warning(sprintf('%s no tiene cuenta de acceso: no se le puede avisar.', $worker->getName()));
                 continue;
             }
 
@@ -89,7 +99,7 @@ class SendVacationCarryoverNoticesCommand extends AbstractCronCommand
                 fn () => $this->notifier->carryoverPending($worker, $balance),
                 $input,
                 reference: sprintf('%d:step-%d:worker-%d', $year, $step, $worker->getId()),
-                on: $today,
+                on: $stepDate,
                 target: $worker->getName(),
             );
             if ($emitted) {
@@ -109,7 +119,7 @@ class SendVacationCarryoverNoticesCommand extends AbstractCronCommand
             fn () => $this->notifier->carryoverDigest($year, $owing),
             $input,
             reference: sprintf('%d:step-%d:staff', $year, $step),
-            on: $today,
+            on: $stepDate,
             target: 'gestión de personal',
         );
 

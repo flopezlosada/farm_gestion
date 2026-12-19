@@ -24,6 +24,9 @@ class VacationBalanceCalculator
     /** Mes y día (m-d) en que caducan los días arrastrados. */
     public const CARRY_DEADLINE = '03-31';
 
+    /** @var array<int, array<string, mixed>> Festivos por año natural, para no pedirlos una vez por trabajador. */
+    private array $holidaysByYear = [];
+
     public function __construct(
         private readonly AbsenceRepository $absences,
         private readonly HolidayRepository $holidays,
@@ -79,7 +82,7 @@ class VacationBalanceCalculator
         $yearStart = new \DateTimeImmutable(sprintf('%d-01-01', $year));
         $yearEnd = new \DateTimeImmutable(sprintf('%d-12-31', $year));
         $deadline = self::deadline($year);
-        $holidayDates = $this->holidays->findNamesBetween($yearStart, $yearEnd);
+        $holidayDates = $this->holidaysByYear[$year] ??= $this->holidays->findNamesBetween($yearStart, $yearEnd);
 
         $used = 0;
         $usedUntilDeadline = 0;
