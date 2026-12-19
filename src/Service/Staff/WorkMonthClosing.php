@@ -76,6 +76,40 @@ class WorkMonthClosing
     }
 
     /**
+     * Todos los meses cerrados con algo sin aprobar, del más reciente al más
+     * antiguo, desde el primer mes con registro. Sólo cuenta los terminados: el
+     * en curso aún no se puede aprobar.
+     *
+     * @param \DateTimeImmutable $today Hoy (Madrid).
+     * @param int                $limit Meses máximos hacia atrás, para no recorrer años de historia.
+     * @return list<array{month: WorkMonth, rows: list<array{worker: Worker, sheet: array, close: null, issues: int}>}>
+     */
+    public function pendingSince(\DateTimeImmutable $today, int $limit = 24): array
+    {
+        $floors = array_filter(array_map(
+            static fn (Worker $w): ?\DateTimeImmutable => $w->getRecordFloor(),
+            $this->workers->findBy([]),
+        ));
+        if ($floors === []) {
+            return [];
+        }
+
+        $first = WorkMonth::containing(min($floors));
+        $month = WorkMonth::containing($today)->previous();
+        $found = [];
+
+        for ($i = 0; $i < $limit && $month->start() >= $first->start(); ++$i) {
+            $rows = $this->pendingFor($month, $today);
+            if ($rows !== []) {
+                $found[] = ['month' => $month, 'rows' => $rows];
+            }
+            $month = $month->previous();
+        }
+
+        return $found;
+    }
+
+    /**
      * Aprueba el mes de un trabajador. Desde ese momento el mes queda bloqueado
      * ({@see ClosedWorkMonths}).
      *

@@ -223,4 +223,22 @@ class AbsenceRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
     }
+
+    /**
+     * Bajas médicas aprobadas que siguen sin fecha de alta.
+     *
+     * @return Absence[] De la más antigua a la más reciente.
+     */
+    public function findOpenSickLeaves(): array
+    {
+        return $this->createQueryBuilder('a')
+            ->andWhere('a.type = :type')
+            ->andWhere('a.status = :status')
+            ->andWhere('a.endDate IS NULL')
+            ->setParameter('type', Absence::TYPE_SICK_LEAVE)
+            ->setParameter('status', Absence::STATUS_APPROVED)
+            ->orderBy('a.startDate', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
 }

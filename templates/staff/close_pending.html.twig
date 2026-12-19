@@ -1,0 +1,78 @@
+{# Lo que falta para aprobar, de todos los meses cerrados a la vez.
+ #   - months  list<{ month: WorkMonth, rows: list<{ worker, sheet, close, issues }> }>
+ #             (WorkMonthClosing::pendingSince), del más reciente al más antiguo. #}
+{% extends '_layouts/csa_shell.html.twig' %}
+{% import '_macros/csa.html.twig' as csa %}
+
+{% block title %}Personal · Lo que falta para aprobar{% endblock %}
+
+{% block csa_crumbs %}
+    <a href="{{ path('dashboard') }}">Inicio</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('staff_panel') }}">Personal</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <span class="csa-topbar__crumb-active">Lo que falta para aprobar</span>
+{% endblock %}
+
+{% block more_css %}
+    {{ parent() }}
+    <style>
+        .cp-card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:1.1rem 1.2rem; margin-bottom:1rem; }
+        .cp-card__head { display:flex; align-items:center; gap:.6rem; margin-bottom:.8rem; }
+        .cp-card__month { font-weight:600; color:#1d1c17; text-transform:capitalize; }
+        .cp-card__link { margin-left:auto; font-size:.85rem; }
+        .cp-row { padding:.55rem 0; border-top:1px solid #f1f1ee; }
+        .cp-row__name { font-weight:600; color:#1d1c17; text-decoration:none; }
+        .cp-row__name:hover { text-decoration:underline; }
+        .cp-row__ok { color:#2f6f43; font-size:.85rem; margin-left:.5rem; }
+        .cp-row__warn { color:#9b1c1c; font-size:.85rem; margin-left:.5rem; }
+        .cp-chips { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.4rem; }
+        .cp-chip { font-size:.8rem; background:#fef3c7; color:#92400e; border-radius:8px; padding:.25rem .55rem; text-decoration:none; }
+        a.cp-chip:hover { background:#fde68a; }
+        .cp-ok { background:#fff; border:1px solid #cfe3cf; border-radius:12px; padding:2rem 1.2rem; text-align:center; color:#2f6f43; }
+    </style>
+{% endblock %}
+
+{% block csa_main %}
+    {{ csa.page_header('Personal', 'Lo que falta para aprobar', 'Meses ya terminados con trabajadores sin aprobar. Para aprobar un mes, cada día que le tocaba tiene que estar fichado o justificado con una ausencia.') }}
+
+    {% for entry in months %}
+        {% set month = entry.month %}
+        <div class="cp-card">
+            <div class="cp-card__head">
+                <span class="cp-card__month">{{ month.label }}</span>
+                <a class="cp-card__link" href="{{ path('staff_month_close', { year: month.year, month: month.month }) }}">Abrir el cierre de {{ month.label }} →</a>
+            </div>
+
+            {% for row in entry.rows %}
+                {% set w = row.worker %}
+                {% set missing = row.sheet.rows|filter(r => r.status == 'missing') %}
+                <div class="cp-row">
+                    <a class="cp-row__name" href="{{ path('staff_show', { id: w.id }) }}">{{ w.name }}</a>
+                    {% if row.issues == 0 %}
+                        <span class="cp-row__ok">Todo explicado: sólo falta aprobarlo.</span>
+                    {% else %}
+                        {% if row.sheet.issueDays > 0 %}
+                            <span class="cp-row__warn">{{ row.sheet.issueDays }} día{{ row.sheet.issueDays == 1 ? '' : 's' }} con la jornada sin cerrar o descuadrada</span>
+                        {% endif %}
+                        {% if missing is not empty %}
+                            <span class="cp-row__warn">Sin fichar ni ausencia:</span>
+                            <div class="cp-chips">
+                                {% for g in missing %}
+                                    {% set label = g.date|format_date(pattern='EEE d', locale='es', timezone='Europe/Madrid') %}
+                                    {% if is_granted('ROLE_GESTION_LABORAL_EDIT') %}
+                                        <a class="cp-chip" href="{{ path('staff_day', { id: w.id, date: g.date|date('Y-m-d', 'Europe/Madrid'), back: 'close' }) }}" title="Abrir el día: rellenarlo con su horario o registrar una ausencia">{{ label }}</a>
+                                    {% else %}
+                                        <span class="cp-chip">{{ label }}</span>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="cp-ok">No falta nada: todos los meses cerrados están aprobados.</div>
+    {% endfor %}
+{% endblock %}

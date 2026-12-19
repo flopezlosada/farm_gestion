@@ -73,4 +73,22 @@ class WorkerRepository extends ServiceEntityRepository
     {
         return Worker::today()->format('Y-m-d');
     }
+
+    /**
+     * Trabajadores con fecha de salida y cesta de socix a los que aún falta
+     * decidir si la pagan o se les sigue regalando: mientras no se decida, su
+     * cuota no se cobra.
+     *
+     * @return Worker[] Ordenados por fecha de salida.
+     */
+    public function findWithUndecidedBasket(): array
+    {
+        return $this->createQueryBuilder('w')
+            ->andWhere('w.leaveDate IS NOT NULL')
+            ->andWhere('w.partner IS NOT NULL')
+            ->andWhere('w.basketAfterLeave IS NULL')
+            ->orderBy('w.leaveDate', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
 }

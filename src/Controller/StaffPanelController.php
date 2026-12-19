@@ -27,6 +27,10 @@ class StaffPanelController extends AbstractController
     #[Route('', name: 'staff_panel', methods: ['GET'])]
     public function index(LaboralSummary $laboral): Response
     {
-        return $this->render('Default/dashboard.html.twig', ['dash' => ['laboral' => $laboral->build()]]);
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Madrid'));
+
+        return $this->render('Default/dashboard.html.twig', [
+            'dash' => ['laboral' => $laboral->build($today, $this->isGranted('ROLE_ADMIN'))],
+        ]);
     }
 }
