@@ -314,8 +314,9 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
         $this->assertResponseIsSuccessful();
         $text = $crawler->text();
-        $this->assertStringContainsString('Hizo su trabajo', $text);
-        $this->assertStringContainsString('Nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
+        $this->assertStringContainsString('Hizo su trabajo', $text, 'El resultado de la última ejecución sale en el panel de la tarea.');
+        $this->assertStringContainsString('no había nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
+        $this->assertContains('Al día', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
         $this->assertStringContainsString('a mano', $text, 'Una ejecución manual no debe hacerse pasar por el reloj.');
         $this->assertStringContainsString('los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
 
@@ -384,7 +385,9 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->seedRun(AppSettings::CRON_PICKUP_REMINDER, CronRun::STATUS_DONE, '-5 days');
         $crawler = $client->request('GET', '/gestion/settings/');
 
-        $this->assertStringContainsString('Fuera de plazo', $crawler->text());
+        $badges = $this->taskBadges($crawler, AppSettings::CRON_PICKUP_REMINDER);
+        $this->assertContains('Atrasada · 5 días', $badges);
+        $this->assertNotContains('Al día', $badges, 'Atrasada y al día a la vez se contradicen.');
     }
 
     /**
@@ -402,7 +405,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
         $crawler = $client->request('GET', '/gestion/settings/');
 
-        $this->assertStringNotContainsString('Fuera de plazo', $crawler->text());
+        $this->assertStringNotContainsString('Atrasada', $crawler->text());
     }
 
     /**

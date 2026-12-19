@@ -327,6 +327,7 @@ class SettingsController extends AbstractController
             'schedule' => $this->cronTasks->describeSchedule($name),
             'unmet_dependencies' => $this->cronTasks->unmetDependencies($name),
             'overdue' => $overdue,
+            'overdue_for' => $overdue && $run !== null ? self::describeDays($run->getStartedAt(), $now) : null,
             'state' => $state,
             'needs_attention' => $overdue || in_array($state, self::ATTENTION_STATES, true),
             'last_run' => $run === null ? null : [
@@ -338,5 +339,23 @@ class SettingsController extends AbstractController
                 'detail' => $run->getDetail(),
             ],
         ];
+    }
+
+    /**
+     * Días completos desde un momento, en palabras para la insignia «Atrasada»
+     * ("3 días", "1 día"). Por debajo de un día no se afina: «menos de un día».
+     *
+     * @param \DateTimeImmutable $since Última ejecución.
+     * @param \DateTimeImmutable $now   Referencia.
+     */
+    private static function describeDays(\DateTimeImmutable $since, \DateTimeImmutable $now): string
+    {
+        $days = intdiv(max(0, $now->getTimestamp() - $since->getTimestamp()), 86400);
+
+        return match (true) {
+            $days < 1 => 'menos de un día',
+            $days === 1 => '1 día',
+            default => sprintf('%d días', $days),
+        };
     }
 }

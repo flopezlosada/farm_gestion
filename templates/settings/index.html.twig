@@ -238,9 +238,13 @@
         unfinished:    { label: 'No terminó',           tone: 'terracotta' },
         failed:        { label: 'Falló',                tone: 'terracotta' },
         disabled:      { label: 'No entrega',           tone: 'ochre' },
-        nothing_to_do: { label: 'Nada que hacer',       tone: 'sky' },
-        done:          { label: 'Hizo su trabajo',      tone: 'green' },
+        nothing_to_do: { label: 'Al día',               tone: 'green' },
+        done:          { label: 'Al día',               tone: 'green' },
     } %}
+    {# Qué hizo la última ejecución cuando salió bien. En la línea de la tarea
+     # sólo cuenta si va al día o atrasada; el detalle del resultado va en su
+     # panel. #}
+    {% set results = { done: 'Hizo su trabajo', nothing_to_do: 'Corrió y no había nada que hacer' } %}
     {# QUIÉN la lanzó: mientras convivan el tick y el crontab del hosting, es
      # el único dato que dice si el reloj nuevo está haciendo su trabajo. #}
     {% set triggers = { tick: 'el tick horario', schedule: 'el cron del hosting', manual: 'a mano' } %}
@@ -299,8 +303,13 @@
                                     {% set idsafe = s.name|replace({'.': '_'}) %}
                                     {% set st = states[s.state]|default({ label: s.state, tone: 'neutral' }) %}
                                     {% set task_meta %}
-                                        {{ csa.badge(st.label, st.tone) }}
-                                        {% if s.overdue %}{{ csa.badge('Fuera de plazo', 'terracotta') }}{% endif %}
+                                        {% if s.overdue %}
+                                            {# Atrasada manda sobre «Al día»: decir las dos cosas a la vez contradice. #}
+                                            {% if s.state not in ['done', 'nothing_to_do'] %}{{ csa.badge(st.label, st.tone) }}{% endif %}
+                                            {{ csa.badge('Atrasada · ' ~ s.overdue_for, 'terracotta') }}
+                                        {% else %}
+                                            {{ csa.badge(st.label, st.tone) }}
+                                        {% endif %}
                                         <span class="cfg-task__age">{{ s.last_run ? s.last_run.age : '—' }}</span>
                                     {% endset %}
                                     {% set task_warn %}
@@ -331,6 +340,9 @@
                                                     sin registro
                                                 {%- endif -%}
                                             </dd></div>
+                                            {% if results[s.state] is defined %}
+                                                <div><dt>Resultado</dt><dd>{{ results[s.state] }}</dd></div>
+                                            {% endif %}
                                             {% if s.last_run %}
                                                 <div><dt>La lanzó</dt><dd>{{ triggers[s.last_run.trigger]|default(s.last_run.trigger) }}</dd></div>
                                             {% endif %}
