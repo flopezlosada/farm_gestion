@@ -8,6 +8,7 @@ use App\Service\Accounting\Norma43\CardStatementPdfReader;
 use App\Service\Accounting\Norma43\Norma43Account;
 use App\Service\Accounting\Norma43\Norma43Exception;
 use App\Service\Accounting\Norma43\Norma43Reader;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -126,6 +127,83 @@ class BankSpreadsheetReaderTest extends TestCase
         $this->expectException(Norma43Exception::class);
         $this->expectExceptionMessage('Fila 2: el importe «diez» no es un número.');
         (new BankSpreadsheetReader())->read($raw);
+    }
+
+    /**
+     * Como el CSV de CaixaBank abierto con Excel: fechas «dd/mm/aaaa» y saldos
+     * «5.265,91EUR» como texto, importes numéricos, una fila de título con el IBAN y otra
+     * de cabecera con «Saldo disponible» (que no es la columna Saldo), del más nuevo al
+     * más antiguo.
+     */
+    public function testHojaConFechasYSaldosComoTexto(): void
+    {
+        $raw = BankSheet::build(
+            [['Titular', 'IBAN', 'Periodo', 'Saldo disponible'], ['Asociacion Inventada', 'ES12 9999 0001 1100 1234 5678', '01/03/2091-31/03/2091', 5518.91]],
+            ['Concepto', 'Fecha', 'Importe', 'Saldo'],
+            [
+                ['FACTURA 000352 FE', '31/03/2091', -833.02, '5.265,91EUR'],
+                ['TRANSFER INMEDIATA', '31/03/2091', 25.0, '6.098,93EUR'],
+                ['P.SERV.CERTIF.', '05/03/2091', -2.41, '6.073,93EUR'],
+            ],
+            [],
+            'Xlsx',
+        );
+
+        $account = (new BankSpreadsheetReader())->read($raw)->accounts[0];
+
+        $this->assertSame('99990001'.'0012345678', $account->key());
+        $this->assertSame('2091-03-05', $account->from->format('Y-m-d'));
+        $this->assertSame('2091-03-31', $account->to->format('Y-m-d'));
+        $this->assertSame(607393 + 241, $account->openingCents);
+        $this->assertSame(526591, $account->closingCents);
+        $this->assertSame([-241, 2500, -83302], array_map(static fn ($m) => $m->amountCents, $account->movements));
+        $this->assertSame('2091-03-05', $account->movements[0]->operationDate->format('Y-m-d'));
+    }
+
+    /** Una fecha de texto que no es «dd/mm/aaaa» real se rechaza, con la fila. */
+    public function testFechaDeTextoInvalidaSeRechaza(): void
+    {
+        $raw = BankSheet::build([], ['Fecha', 'Concepto', 'Importe', 'Saldo'], [['31/02/2091', 'UNO', 10.00, 110.00]], []);
+
+        $this->expectException(Norma43Exception::class);
+        $this->expectExceptionMessage('Fila 2: «31/02/2091» no es una fecha de la hoja.');
+        (new BankSpreadsheetReader())->read($raw);
+    }
+
+    /** Un saldo de texto que no es un número español completo no se adivina. */
+    public function testSaldoDeTextoConBasuraSeRechaza(): void
+    {
+        $raw = BankSheet::build([], ['Fecha', 'Concepto', 'Importe', 'Saldo'], [['01/03/2091', 'UNO', 10.00, '1.23,4EUR']], []);
+
+        $this->expectException(Norma43Exception::class);
+        $this->expectExceptionMessage('el saldo «1.23,4EUR» no es un número');
+        (new BankSpreadsheetReader())->read($raw);
+    }
+
+    /**
+     * El mismo CSV, pero con las fechas de día 12 o menos ya convertidas por Excel a fecha
+     * con el día y el mes cambiados (05/03 → 3 de mayo) y las demás en texto. Se leen
+     * como las del banco: la cadena de saldos sólo cuadra con las fechas bien puestas.
+     */
+    public function testFechasMezcladasDeTextoYDeExcelCambiadasDeDiaYMes(): void
+    {
+        $swapped = static fn (string $iso): float => ExcelDate::PHPToExcel(new \DateTimeImmutable($iso));
+        $raw = BankSheet::build(
+            [],
+            ['Concepto', 'Fecha', 'Importe', 'Saldo'],
+            [
+                ['CUATRO', '31/03/2091', 10.0, '130,00EUR'],
+                ['TRES', '15/03/2091', 10.0, '120,00EUR'],
+                ['DOS', $swapped('2091-12-03'), 10.0, '110,00EUR'],
+                ['UNO', $swapped('2091-05-03'), -2.5, '100,00EUR'],
+            ],
+            [],
+        );
+
+        $account = (new BankSpreadsheetReader())->read($raw)->accounts[0];
+
+        $this->assertSame(['2091-03-05', '2091-03-12', '2091-03-15', '2091-03-31'], array_map(static fn ($m) => $m->operationDate->format('Y-m-d'), $account->movements));
+        $this->assertSame(10250, $account->openingCents);
     }
 
     /** Cabecera sin movimientos debajo: no es un extracto. */
