@@ -1491,6 +1491,7 @@ class DeliveryController extends AbstractController
         NodeRepository $nodeRepo,
         MonthlyDeliveryMatrix $matrixBuilder,
         DeliverySheetPdf $sheetPdf,
+        NodeDeliveryDate $nodeDeliveryDate,
     ): Response {
         // ym = "YYYY-MM" del selector. Ausente o mal formado → de vuelta al selector.
         if (preg_match('/^(\d{4})-(\d{2})$/', (string) $request->query->get('ym', ''), $mt) !== 1) {
@@ -1524,7 +1525,11 @@ class DeliveryController extends AbstractController
             foreach ($nodes as $node) {
                 $sheet = $sheetPdf->sheetFor($node, $basket);
                 if ($sheet !== null) {
-                    $nodeSheets[] = ['node' => $node, 'sheet' => $sheet];
+                    $nodeSheets[] = [
+                        'node' => $node,
+                        'sheet' => $sheet,
+                        'physical_date' => $nodeDeliveryDate->physicalDateFor($basket, $node),
+                    ];
                 }
             }
             $weeks[] = ['date' => $basket->getDate(), 'nodes' => $nodeSheets];

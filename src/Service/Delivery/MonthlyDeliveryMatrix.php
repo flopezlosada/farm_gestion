@@ -31,7 +31,7 @@ class MonthlyDeliveryMatrix
     public const SHARED_GROUP_NAME = 'Compartidas';
 
     /**
-     * @param list<array{date:\DateTimeInterface, nodes: list<array{node:\App\Entity\Node, sheet:array}>}> $weeks
+     * @param list<array{date:\DateTimeInterface, nodes: list<array{node:\App\Entity\Node, sheet:array, physical_date?:?\DateTimeInterface}>}> $weeks
      *        Una entrada por viernes del mes, en orden ascendente. `sheet` es la
      *        estructura que devuelve {@see NodeDeliverySheet::build}/`shape`.
      *
@@ -44,7 +44,8 @@ class MonthlyDeliveryMatrix
      *       modalities: list<array{label:?string, rows: list<array{name:string, code:string, locality:string, color:?string, pair_end:bool, cells: list<?array{cestas:float, egg_spec:?string, egg_count:int}>}>}>,
      *       subtotals: list<?array{cestas:float, egg_spec:?string}>
      *     }>,
-     *     totals: list<?array{cestas:float, docenas:float}>
+     *     totals: list<?array{cestas:float, docenas:float}>,
+     *     dates: list<?\DateTimeInterface>
      *   }>,
      *   grand_totals: list<array{cestas:float, docenas:float}>,
      *   grand_total_month: array{cestas:float, docenas:float}
@@ -66,7 +67,12 @@ class MonthlyDeliveryMatrix
                     'name' => $nodeName,
                     'groups' => [],
                     'totals' => array_fill(0, $weekCount, null),
+                    'dates' => array_fill(0, $weekCount, null),
                 ];
+                // Día físico en que ESTE nodo reparte esa semana (su día de la
+                // semana, o el trasladado por una excepción); la cabecera de su
+                // hoja lo pinta en vez del viernes-ciclo.
+                $nodes[$nodeName]['dates'][$wi] = $ns['physical_date'] ?? null;
 
                 foreach ($ns['sheet']['groups'] ?? [] as $group) {
                     $this->accumulateGroup($nodes[$nodeName]['groups'], $group, false, $wi, $weekCount);
@@ -203,7 +209,7 @@ class MonthlyDeliveryMatrix
         foreach ($nodes as $node) {
             $groups = array_values(array_map($this->finalizeGroup(...), $this->foldEggOnlyWeeks($node['groups'])));
             usort($groups, $this->compareGroups(...));
-            $out[] = ['name' => $node['name'], 'groups' => $groups, 'totals' => $node['totals']];
+            $out[] = ['name' => $node['name'], 'groups' => $groups, 'totals' => $node['totals'], 'dates' => $node['dates']];
         }
 
         return $out;
