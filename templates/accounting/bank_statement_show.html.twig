@@ -38,6 +38,11 @@
         .bst-book { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 2px 0; }
         .bst-book__category { width: auto; max-width: 220px; padding: 5px 8px; font-size: 12.5px; }
         .bst-book__invoice { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-weight: 400; }
+        @media (max-width: 768px) {
+            /* Celdas con formularios o texto largo: la etiqueta va encima, no al lado. */
+            .prl-table tbody td.bst-wide { display: block; }
+            .prl-table tbody td.bst-wide::before { display: block; margin-bottom: 3px; }
+        }
         .bst-relink { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; }
     </style>
 {% endblock %}
@@ -128,15 +133,15 @@
                         {% for row in review.unlinked %}
                             {% set line = row.line %}
                             <tr>
-                                <td class="tight">{{ line.operationDate|date('d/m/Y') }}</td>
-                                <td>
+                                <td class="tight" data-label="Fecha">{{ line.operationDate|date('d/m/Y') }}</td>
+                                <td class="bst-wide" data-label="Banco">
                                     <span class="bst-details">{{ line.details ?? ('Concepto ' ~ line.commonConcept ~ '-' ~ line.ownConcept) }}</span>
                                     {% if line.grouped %}
                                         <br><span class="acc-small acc-neg">Es un cargo de {{ line.groupedLabel }}: puede juntar varios apuntes. Si no hay uno de este importe, revísalo a mano.</span>
                                     {% endif %}
                                 </td>
-                                <td class="acc-num">{{ fmt.money(line.amount) }}</td>
-                                <td>
+                                <td class="acc-num" data-label="Importe">{{ fmt.money(line.amount) }}</td>
+                                <td class="bst-wide" data-label="Qué se hace">
                                     {% for entry in row.candidates %}
                                         <div class="bst-candidate">
                                             <span><a href="{{ path('accounting_entry_show', { id: entry.id }) }}">{{ entry.date|date('d/m') }} · {{ entry.concept }}</a></span>
@@ -212,9 +217,9 @@
                             {# Un traspaso (la liquidación de la tarjeta) no cambia de partida: su otra mitad está en la otra cuenta. #}
                             {% set reviewable = can_edit and not entry.transfer %}
                             <tr>
-                                <td class="tight">{{ entry.date|date('d/m/Y') }}</td>
-                                <td><a href="{{ path('accounting_entry_show', { id: entry.id }) }}">{{ entry.concept }}</a>{% if pieces|length > 1 %} <span class="acc-small acc-muted">(partido como la última vez)</span>{% endif %}</td>
-                                <td>
+                                <td class="tight" data-label="Fecha">{{ entry.date|date('d/m/Y') }}</td>
+                                <td class="bst-wide" data-label="Concepto"><a href="{{ path('accounting_entry_show', { id: entry.id }) }}">{{ entry.concept }}</a>{% if pieces|length > 1 %} <span class="acc-small acc-muted">(partido como la última vez)</span>{% endif %}</td>
+                                <td class="bst-wide" data-label="Partida">
                                     {% if reviewable %}
                                         <form method="post" action="{{ path('accounting_bank_auto_booked_review', { id: entry.id }) }}" id="bst-review-{{ entry.id }}" class="bst-review">
                                             <input type="hidden" name="_token" value="{{ csrf_token('auto_booked_review_' ~ entry.id) }}">
@@ -245,7 +250,7 @@
                                         </div>
                                     {% endfor %}
                                 </td>
-                                <td class="acc-num">{{ fmt.money(entry.movementAmount) }}</td>
+                                <td class="acc-num" data-label="Importe">{{ fmt.money(entry.movementAmount) }}</td>
                                 <td class="tight">
                                     {% if reviewable %}
                                         <button type="submit" form="bst-review-{{ entry.id }}" class="prl-btn prl-btn--sm"><i class="fa fa-check"></i> Guardar</button>
@@ -278,9 +283,9 @@
                     <tbody>
                         {% for entry in review.unbanked %}
                             <tr>
-                                <td class="tight">{{ entry.date|date('d/m/Y') }}</td>
-                                <td><a href="{{ path('accounting_entry_show', { id: entry.id }) }}">{{ entry.concept }}</a></td>
-                                <td class="acc-num">{{ fmt.money(entry.movementAmount) }}</td>
+                                <td class="tight" data-label="Fecha">{{ entry.date|date('d/m/Y') }}</td>
+                                <td class="bst-wide" data-label="Concepto"><a href="{{ path('accounting_entry_show', { id: entry.id }) }}">{{ entry.concept }}</a></td>
+                                <td class="acc-num" data-label="Importe">{{ fmt.money(entry.movementAmount) }}</td>
                             </tr>
                         {% endfor %}
                     </tbody>

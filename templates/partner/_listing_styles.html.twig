@@ -430,8 +430,15 @@ a.prl-person__name:hover { color: var(--prl-sage-d); text-decoration: none; bord
 
 /* responsive */
 @media (max-width: 900px) {
-    .prl-stats { grid-template-columns: repeat(2, 1fr); }
+    .prl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .prl-person__meta { max-width: 160px; }
+}
+
+/* Móvil estrecho: con 28px una cifra como «7.312,59 €» no cabe en media pantalla
+   y la tarjeta se salía por la derecha. */
+@media (max-width: 480px) {
+    .prl-stat { padding: 12px 14px; }
+    .prl-stat .v { font-size: 22px; }
 }
 
 /* Tablet: los anchos fijos del thead suman ~920px, así que entre 768px y 900px
