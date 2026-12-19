@@ -115,6 +115,28 @@ class LaboralDashboardTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('.dash-section__title:contains("Personal")'));
     }
 
+    /** El admin llega a lo pendiente por el panel de Personal, que enlaza el menú. */
+    public function testElAdminVeLoPendienteEnElPanelDePersonal(): void
+    {
+        $this->absence(Absence::TYPE_VACATION, Absence::STATUS_REQUESTED, '2026-12-01', '2026-12-05');
+
+        $this->client->loginUser($this->user(['ROLE_ADMIN']));
+        $crawler = $this->client->request('GET', '/gestion/staff/panel');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Trabajadora Portada pide vacaciones', $crawler->filter('.dash-section')->text());
+        $this->assertGreaterThan(0, $crawler->filter('a[href="/gestion/staff/panel"]')->count(), 'El menú Personal enlaza el panel.');
+    }
+
+    /** Sin el rol de personal el panel está cerrado. */
+    public function testElPanelDePersonalExigeElRol(): void
+    {
+        $this->client->loginUser($this->user(['ROLE_GESTION_REPARTO']));
+        $this->client->request('GET', '/gestion/staff/panel');
+
+        $this->assertResponseStatusCodeSame(403);
+    }
+
     /** Con el módulo apagado no se habla de él. */
     public function testConElModuloApagadoNoSale(): void
     {
