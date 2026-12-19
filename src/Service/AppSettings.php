@@ -1331,7 +1331,7 @@ class AppSettings
             'default' => true,
         ],
         self::CRON_DRAIN_MAIL_QUEUE => [
-            'group' => 'Tareas programadas',
+            'group' => SettingsTopic::General,
             'label' => 'Entregar los correos aplazados',
             'help' => 'El servidor de correo no admite más de 200 destinatarios por hora. Lo que no cabe en la hora se aplaza, y esta tarea lo entrega en cuanto hay cupo (app:drain-mail-queue). Apagada, los correos aplazados se quedan esperando y no llegan.',
             'default' => true,

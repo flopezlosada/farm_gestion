@@ -350,7 +350,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->assertStringContainsString('Nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
         $this->assertContains('Al día', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
         $this->assertStringContainsString('a mano', $text, 'Una ejecución manual no debe hacerse pasar por el reloj.');
-        $this->assertStringContainsString('los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
+        $this->assertStringContainsString('Los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
 
         // Esta tarea tiene su interruptor ENCENDIDO y corrió: lo que la frenó fue
         // un ajuste de aguas abajo. Decir "Apagada" aquí contradecía al
@@ -432,7 +432,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->clearRuns();
         $this->seedRun(AppSettings::CRON_PICKUP_REMINDER, CronRun::STATUS_DONE, '-5 days');
         $crawler = $client->request('GET', '/gestion/settings/');
-        $this->assertCount(0, $crawler->filter('#reparto .csa-callout--danger'), 'Con una sola tarea atrasada no hay aviso de tema.');
+        $this->assertCount(0, $crawler->filter('#reparto .cfg-alert'), 'Con una sola tarea atrasada no hay aviso de tema.');
 
         foreach (array_keys(AppSettings::CRONS) as $task) {
             if (AppSettings::BOOLEANS[$task]['group'] === SettingsTopic::Delivery) {
@@ -441,8 +441,8 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
             }
         }
         $crawler = $client->request('GET', '/gestion/settings/');
-        $this->assertCount(1, $crawler->filter('#reparto .csa-callout--danger'));
-        $this->assertStringContainsString('planificador', $crawler->filter('#reparto .csa-callout--danger')->text());
+        $this->assertCount(1, $crawler->filter('#reparto .cfg-alert'));
+        $this->assertStringContainsString('planificador', $crawler->filter('#reparto .cfg-alert')->text());
     }
 
     /**
