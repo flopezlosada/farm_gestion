@@ -215,7 +215,15 @@ function initSettings() {
     function refreshExamples() {
         document.querySelectorAll('[data-cfg-example]').forEach(function (el) {
             var text = examples[el.dataset.cfgExample](el.closest('[data-cfg-item]'));
-            el.textContent = text;
+            // Los tramos entre asteriscos van en negrita; se montan como nodos, no como HTML.
+            var target = el.querySelector('.cfg-example__text');
+            target.textContent = '';
+            text.split('*').forEach(function (part, i) {
+                if (part === '') { return; }
+                var node = document.createElement(i % 2 ? 'strong' : 'span');
+                node.textContent = part;
+                target.appendChild(node);
+            });
             el.hidden = text === '';
         });
     }
