@@ -95,6 +95,9 @@ class AppSettings
     /** Envío a cada trabajador a tiempo parcial del resumen de su mes aprobado (app:send-staff-monthly-summaries). */
     public const EMAIL_STAFF_MONTHLY_SUMMARY = 'email.staff_monthly_summary';
 
+    /** Correo de los avisos del saldo de vacaciones: días arrastrados por caducar (app:send-vacation-carryover-notices). */
+    public const EMAIL_VACATION_BALANCE = 'email.vacation_balance';
+
     /**
      * Correo de la vigilancia de la contabilidad (app:send-accounting-watch), además
      * del móvil y la bandeja. NO va en el `requires` de la tarea: apagado el correo,
@@ -366,6 +369,9 @@ class AppSettings
 
     /** Tarea del envío del resumen mensual a quien trabaja a tiempo parcial (app:send-staff-monthly-summaries). */
     public const CRON_STAFF_MONTHLY_SUMMARY = 'cron.staff_monthly_summary';
+
+    /** Tarea del aviso de días de vacaciones arrastrados que caducan el 31 de marzo (app:send-vacation-carryover-notices). */
+    public const CRON_VACATION_CARRYOVER = 'cron.vacation_carryover';
 
     /**
      * Envío del listado de reparto en cuanto se cierra el plazo de cambios de
@@ -813,6 +819,21 @@ class AppSettings
         // pille la pasada siguiente a la aprobación. Sale a los trabajadores, no
         // al equipo: por eso `confirm`, y sin `needs_recipient` (cada uno tiene
         // el suyo; un --to lo desviaría todo a quien pulsa).
+        // A diario: la tarea decide sola qué escalón toca (2 de enero, 15 de
+        // febrero y 15 de marzo) y manda el más alto alcanzado si aún no salió,
+        // así un reloj caído no se come el aviso. Va a la bandeja, al móvil y al
+        // correo: el correo tiene su interruptor y, apagado, no la detiene.
+        self::CRON_VACATION_CARRYOVER => [
+            'command' => 'app:send-vacation-carryover-notices',
+            'channels' => ['push', 'inbox', 'email'],
+            'needs_recipient' => false,
+            'confirm' => true,
+            'dry' => true,
+            'schedule' => ['freq' => 'daily', 'hour' => 9],
+            'max_delay_hours' => 36,
+            'requires' => [self::FEATURE_LABORAL],
+            'depends_on' => [],
+        ],
         self::CRON_STAFF_MONTHLY_SUMMARY => [
             'command' => 'app:send-staff-monthly-summaries',
             'channels' => ['email'],
@@ -1065,6 +1086,12 @@ class AppSettings
             'help' => 'A principio de mes avisa a quien tenga permiso de escritura de personal de que hay trabajadores con el mes anterior sin aprobar: el día 1, y otra vez el 5 y el 10 si sigue pendiente. Apagado, la pantalla de cierre sigue funcionando pero nadie recibe el recordatorio.',
             'default' => true,
         ],
+        self::EMAIL_VACATION_BALANCE => [
+            'group' => 'Emails internos',
+            'label' => 'Avisar por correo de los días de vacaciones por caducar',
+            'help' => 'Los días de vacaciones que sobran de un año pasan al siguiente y caducan el 31 de marzo. Este correo avisa de ello a cada trabajador con días por gastar y, en un resumen, a quien tenga permiso de escritura de personal. Apagado, los avisos siguen llegando a la bandeja y al móvil.',
+            'default' => true,
+        ],
         self::EMAIL_STAFF_MONTHLY_SUMMARY => [
             'group' => 'Emails internos',
             'label' => 'Mandar el resumen del mes a quien trabaja a tiempo parcial',
@@ -1297,6 +1324,12 @@ class AppSettings
             'group' => 'Tareas programadas',
             'label' => 'Avisar de que hay que aprobar el mes',
             'help' => 'Cada mañana mira si queda algún trabajador con el mes anterior sin aprobar y, los días 1, 5 y 10, avisa por correo a quien tenga permiso de escritura de personal (app:send-staff-month-close-reminder). Independiente del email: apagada aquí, la tarea ni se ejecuta.',
+            'default' => true,
+        ],
+        self::CRON_VACATION_CARRYOVER => [
+            'group' => 'Tareas programadas',
+            'label' => 'Avisar de las vacaciones arrastradas que caducan',
+            'help' => 'El 2 de enero, el 15 de febrero y el 15 de marzo avisa a cada trabajador con días de vacaciones del año pasado sin gastar, por bandeja, móvil y correo, y a quien gestiona el personal con un resumen (app:send-vacation-carryover-notices). Cada aviso sale una sola vez por persona.',
             'default' => true,
         ],
         self::CRON_STAFF_MONTHLY_SUMMARY => [
