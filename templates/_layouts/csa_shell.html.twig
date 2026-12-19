@@ -465,6 +465,8 @@
                         <div class="csa-navgroup{{ sec_collapsed }}">
                             <button type="button" class="csa-navgroup__head">Personal <i class="csa-navgroup__chev fa fa-chevron-down" aria-hidden="true"></i></button>
                             <div class="csa-navgroup__items">
+                                {{ _self.nav_link('Panel', path('staff_panel'), 'fa-tachometer',
+                                   route == 'staff_panel') }}
                                 {{ _self.nav_link('Trabajadores', path('staff_index'), 'fa-id-badge',
                                    route in ['staff_index', 'staff_show', 'staff_new', 'staff_edit', 'staff_calendar', 'staff_day']) }}
                                 {{ _self.nav_link('Calendario del equipo', path('staff_team_calendar'), 'fa-calendar',
