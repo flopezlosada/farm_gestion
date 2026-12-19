@@ -56,19 +56,21 @@ function initSettings() {
         var caret = row.querySelector(':scope > .cfg-caret');
         if (caret) { caret.setAttribute('aria-expanded', open ? 'true' : 'false'); }
     }
+    var OPERABLE = 'a, button:not(.cfg-caret), input, select, textarea, label, .cfg-num, .cfg-time';
     form.addEventListener('click', function (e) {
-        var head = e.target.closest('.cfg-row__main, .cfg-row__meta, .cfg-caret');
-        var row = head && head.closest('[data-cfg-expandable]');
-        if (row && row.contains(head) && head.parentNode === row) { setOpen(row, !row.classList.contains('is-open')); return; }
-        // Abierta, el espacio vacío de la fila la pliega. El texto y los
-        // controles no: ahí el clic es para seleccionar o para operar. Cuenta
-        // como vacío lo que cae sobre la propia fila o sobre el panel, no sobre
-        // un hijo suyo; y si el clic cierra una selección de texto, tampoco.
         var target = e.target;
-        var blank = target.matches('[data-cfg-expandable].is-open') ? target
-            : (target.matches('.cfg-row__panel') && target.parentNode.matches('.is-open') ? target.parentNode : null);
+        var row = target.closest('[data-cfg-expandable]');
         var selecting = window.getSelection && !window.getSelection().isCollapsed;
-        if (blank && !selecting) { setOpen(blank, false); }
+        if (!row || selecting || target.closest(OPERABLE)) { return; }
+        var isOpen = row.classList.contains('is-open');
+        // Cerrada, todo el hover pliega/despliega. Abierta, sólo lo que lo
+        // parece: la cabecera (texto, estado, control, flecha) y el vacío de la
+        // fila o del panel. El texto y los recuadros del panel no, que ahí se
+        // selecciona o se opera.
+        var header = target.closest('.cfg-row__main, .cfg-row__meta, .cfg-row__control, .cfg-caret');
+        var onHeader = header && header.parentNode === row;
+        var onBlank = target === row || (target.matches('.cfg-row__panel') && target.parentNode === row);
+        if (!isOpen || onHeader || onBlank) { setOpen(row, !isOpen); }
     });
 
     // --- Buscador ----------------------------------------------------

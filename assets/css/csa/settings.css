@@ -193,6 +193,7 @@
     .cfg-row--task { grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "caret main control" ". meta meta"; }
     .cfg-cols { display: none; }
 }
-/* Abierta, el vacío pliega (manita) y el texto del panel se selecciona (cursor de texto). */
-.cfg-row.is-open { cursor: pointer; }
-.cfg-row.is-open > .cfg-row__panel > * { cursor: auto; }
+/* Toda la fila pliega y despliega (manita); el texto del panel y los campos numéricos
+   o de hora conservan su cursor, porque ahí se selecciona o se teclea. */
+.cfg-row[data-cfg-expandable] { cursor: pointer; }
+.cfg-row[data-cfg-expandable] > .cfg-row__panel > *, .cfg-row[data-cfg-expandable] .cfg-num, .cfg-row[data-cfg-expandable] .cfg-time { cursor: auto; }
