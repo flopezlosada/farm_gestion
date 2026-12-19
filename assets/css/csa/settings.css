@@ -119,8 +119,10 @@
 .cfg-attached .cfg-row:first-child { border-top: 0; }
 .cfg-attached [data-cfg-expandable]:not(.is-open):hover { background: var(--csa-surface-alt); }
 /* Última ejecución y botones en una tira, no en dos bloques. */
-.cfg-run { display: flex; flex-wrap: wrap; align-items: center; gap: var(--csa-sp-2) var(--csa-sp-6); padding-top: var(--csa-sp-3); border-top: 1px dashed var(--csa-rule); }
-.cfg-run .cfg-actions { margin-left: auto; }
+.cfg-run { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--csa-sp-2) var(--csa-sp-6); padding-top: var(--csa-sp-3); border-top: 1px dashed var(--csa-rule); }
+.cfg-run .cfg-actions { margin-left: auto; flex: none; }
+.cfg-run .cfg-facts { flex: 1 1 0; min-width: 0; }
+@media (max-width: 640px) { .cfg-run { flex-wrap: wrap; } .cfg-run .cfg-facts { flex-basis: 100%; } }
 .cfg-facts { display: flex; flex-wrap: wrap; gap: var(--csa-sp-2) var(--csa-sp-6); margin: 0; font-size: var(--csa-fs-sm); }
 .cfg-facts div { display: flex; gap: 6px; }
 .cfg-facts dt { color: var(--csa-ink-soft); font-weight: 400; }
