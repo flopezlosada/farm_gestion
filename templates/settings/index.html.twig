@@ -141,7 +141,7 @@
     {# Qué hizo la última ejecución cuando salió bien. En la línea de la tarea
      # sólo cuenta si va al día o atrasada; el detalle del resultado va en su
      # panel. #}
-    {% set results = { done: 'Hizo su trabajo', nothing_to_do: 'Corrió y no había nada que hacer' } %}
+    {% set results = { done: 'Hizo su trabajo', nothing_to_do: 'Nada que hacer' } %}
     {# QUIÉN la lanzó: mientras convivan el tick y el crontab del hosting, es
      # el único dato que dice si el reloj nuevo está haciendo su trabajo. #}
     {% set triggers = { tick: 'el tick horario', schedule: 'el cron del hosting', manual: 'a mano' } %}

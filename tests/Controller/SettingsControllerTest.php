@@ -347,7 +347,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->assertResponseIsSuccessful();
         $text = $crawler->text();
         $this->assertStringContainsString('Hizo su trabajo', $text, 'El resultado de la última ejecución sale en el panel de la tarea.');
-        $this->assertStringContainsString('no había nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
+        $this->assertStringContainsString('Nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
         $this->assertContains('Al día', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
         $this->assertStringContainsString('a mano', $text, 'Una ejecución manual no debe hacerse pasar por el reloj.');
         $this->assertStringContainsString('los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
