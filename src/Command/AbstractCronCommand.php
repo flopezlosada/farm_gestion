@@ -352,7 +352,7 @@ abstract class AbstractCronCommand extends Command
         // ESTA ejecución. Se abre después de tener el id y se cierra pase lo
         // que pase: si no se cerrara, los avisos que mandara luego el mismo
         // proceso —el tick encadena varias tareas— se atribuirían a la anterior.
-        $this->cronRunContext->enter($task['key'], $runId);
+        $this->cronRunContext->enter($task['key'], $runId, $trigger);
 
         try {
             $exitCode = $this->doExecute($input, $captor);

@@ -152,6 +152,12 @@ class Notification
     /** Se ha aprobado o rechazado tu solicitud de vacaciones (va al trabajador). */
     public const KIND_WORK_ABSENCE_DECIDED = 'work.absence_decided';
 
+    /** Te quedan días de vacaciones del año pasado que caducan el 31 de marzo, o te han dado días extra (va al trabajador). */
+    public const KIND_WORK_VACATION_BALANCE = 'work.vacation_balance';
+
+    /** Hay trabajadores con días de vacaciones arrastrados sin gastar a punto de caducar (va a quien gestiona el personal). */
+    public const KIND_STAFF_VACATION_CARRYOVER = 'staff.vacation_carryover';
+
     /**
      * Ha llegado al buzón el aviso de una notificación electrónica oficial (va a
      * quien lleva la contabilidad). Si nadie la abre en la sede en 10 días

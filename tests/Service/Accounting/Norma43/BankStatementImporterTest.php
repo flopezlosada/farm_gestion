@@ -13,7 +13,9 @@ use App\Service\Accounting\Invoice\InvoiceQuarter;
 use App\Service\Accounting\Norma43\BankStatementImport;
 use App\Service\Accounting\Norma43\BankStatementImporter;
 use App\Service\Accounting\Norma43\BankStatementReader;
+use App\Service\Accounting\Norma43\CardStatementPdfReader;
 use App\Service\Accounting\Norma43\Norma43Exception;
+use App\Service\Accounting\Norma43\Norma43File;
 use App\Service\Accounting\Norma43\StatementReviewer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -200,7 +202,7 @@ class BankStatementImporterTest extends KernelTestCase
                 $this->import($account, N43::file(N43::account('9999', '0001', $n, '910301', '910331', 0, [])));
                 $this->fail('Tenía que rechazarse.');
             } catch (Norma43Exception $e) {
-                $this->assertStringContainsString('no es una cuenta de banco activa', $e->getMessage());
+                $this->assertStringContainsString('no es una cuenta de banco ni una tarjeta activa', $e->getMessage());
             }
         }
         $offered = array_map(static fn (FinancialAccount $a): ?int => $a->getId(), $this->importer()->uploadableAccounts());
@@ -317,6 +319,54 @@ class BankStatementImporterTest extends KernelTestCase
     }
 
     /**
+     * El PDF de la tarjeta va a la cuenta de la tarjeta: el recibo de la liquidación
+     * se liga a la mitad del traspaso que entra en la tarjeta (no se anota otra vez),
+     * la compra que ya anotó una factura pagada con tarjeta se liga a ese apunte y la
+     * que el libro no tiene queda por anotar. El banco no recibe ninguna compra.
+     */
+    public function testElExtractoDeLaTarjetaVaASuCuentaYLigaElRecibo(): void
+    {
+        [$bank, $number] = $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+        $this->transferCategory();
+        $this->import($bank, N43::file(N43::account('9999', '0001', $number, '911001', '911031', 100000, [
+            ['911005', -24690, ['TARJETA TJ MIXTA PERSON']],
+        ])));
+        $paid = $this->entry($this->em->find(FinancialAccount::class, $card->getId()), $this->category(), '2091-09-29', '-145.20', 'Factura ferretería');
+        $this->em->flush();
+
+        $import = $this->importer()->import(
+            CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', '246,90', [
+                ['29/09/2091', 'FERRETERIA INVENTADA', 'PUEBLO UNO', '09900002', '145,20', '392,10'],
+                ['04/10/2091', 'RECIBO LIQUIDACIÓN ANTERIOR', '', '09900003', '246,90', '145,20'],
+                ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '228,09'],
+            ])),
+            $this->em->find(FinancialAccount::class, $card->getId()),
+            'tarjeta.pdf',
+            null,
+        );
+
+        $this->assertSame(3, $import->added);
+        $this->assertSame(2, $import->linked);
+        $this->em->clear();
+        $statement = $this->em->getRepository(BankStatement::class)->findOneBy(['account' => $card->getId()]);
+        $this->assertSame('-246.90', $statement->getOpeningBalance());
+        $this->assertSame('-228.09', $statement->getClosingBalance());
+        $lines = $this->em->getRepository(BankStatementLine::class)->findBy(['account' => $card->getId()], ['operationDate' => 'ASC']);
+        $byAmount = [];
+        foreach ($lines as $line) {
+            $byAmount[$line->getAmountCents()] = $line;
+        }
+        $this->assertSame($paid->getId(), $byAmount[-14520]->getEntry()?->getId());
+        $receipt = $byAmount[24690]->getEntry();
+        $this->assertNotNull($receipt);
+        $this->assertTrue($receipt->isTransfer(), 'el recibo es la mitad del traspaso del banco, no un ingreso nuevo');
+        $this->assertSame($bank->getId(), $receipt->getTransferPeer()?->getAccount()?->getId());
+        $this->assertNull($byAmount[-8289]->getEntry());
+        $this->assertSame(1, $this->em->getRepository(BankStatementLine::class)->count(['account' => $bank->getId()]), 'las compras no tocan el banco');
+    }
+
+    /**
      * Si ese día el banco ya tiene gastos sueltos (las compras apuntadas en el banco,
      * a la antigua), un traspaso las contaría dos veces: no se anota.
      */
@@ -378,6 +428,77 @@ class BankStatementImporterTest extends KernelTestCase
         $this->assertSame(0, $import->booked);
         $this->em->clear();
         $this->assertNull($this->em->getRepository(BankStatementLine::class)->findOneBy(['account' => $bank->getId()])->getEntry());
+    }
+
+    /**
+     * Subir el PDF de la tarjeta antes que el extracto del banco: el recibo de la
+     * liquidación no tiene su traspaso en el libro, se rechaza y no se guarda nada.
+     */
+    public function testElPdfDeLaTarjetaSinElBancoSubidoSeRechaza(): void
+    {
+        $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+
+        try {
+            $this->importer()->import($this->cardPdf('246,90'), $card, 'tarjeta.pdf', null);
+            $this->fail('Tendría que rechazar el PDF.');
+        } catch (Norma43Exception $e) {
+            $this->assertStringContainsString('Sube antes el extracto del banco', $e->getMessage());
+            $this->assertStringContainsString('246,90', $e->getMessage());
+        }
+        $this->em->clear();
+        $this->assertSame(0, $this->em->getRepository(BankStatement::class)->count(['account' => $card->getId()]));
+        $this->assertSame(0, $this->em->getRepository(BankStatementLine::class)->count(['account' => $card->getId()]));
+    }
+
+    /**
+     * Un mes anotado a la antigua (compras sueltas en el banco): el banco no hizo el
+     * traspaso, así que el PDF de la tarjeta se rechaza en vez de duplicar las compras.
+     */
+    public function testElPdfDeUnMesAnotadoALaAntiguaSeRechaza(): void
+    {
+        [$bank, $number] = $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+        $this->transferCategory();
+        $this->entry($bank, $this->category(), '2091-10-05', '-100.00', 'FERRETERIA PAGO CON TARJETA');
+        $this->em->flush();
+        $this->import($bank, N43::file(N43::account('9999', '0001', $number, '911001', '911031', 100000, [
+            ['911005', -24690, ['TARJETA TJ MIXTA PERSON']],
+        ])));
+
+        $this->expectException(Norma43Exception::class);
+        $this->expectExceptionMessage('no subas su PDF');
+        $this->importer()->import($this->cardPdf('246,90'), $this->em->find(FinancialAccount::class, $card->getId()), 'tarjeta.pdf', null);
+    }
+
+    /**
+     * El primer PDF de una tarjeta sin liquidación anterior (saldo 0 y sólo compras) no
+     * tiene recibo que buscar: se sube aunque el banco no se haya subido.
+     */
+    public function testElPdfSinReciboNoNecesitaElBanco(): void
+    {
+        $this->bankAccount();
+        $card = $this->card('TARJETA TJ MIXTA PERSON');
+
+        $import = $this->importer()->import(
+            CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', '0,00', [
+                ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '82,89'],
+            ])),
+            $card,
+            'tarjeta.pdf',
+            null,
+        );
+
+        $this->assertSame(1, $import->added);
+    }
+
+    /** El PDF de la tarjeta del periodo de los otros tests, con su recibo de liquidación. */
+    private function cardPdf(string $receipt): Norma43File
+    {
+        return CardStatementPdfReader::fromText(CardPdfText::statement('27-09-2091', '27-10-2091', $receipt, [
+            ['04/10/2091', 'RECIBO LIQUIDACIÓN ANTERIOR', '', '09900003', $receipt, '0,00'],
+            ['19/10/2091', 'TIENDA ONLINE INVENTADA', 'PUEBLO DOS', '09900004', '82,89', '82,89'],
+        ]));
     }
 
     /** Una tarjeta con el concepto con que el banco la cobra. */

@@ -1,5 +1,6 @@
 {# Contenido de ayuda · Contabilidad. Pensada para quien lleva las cuentas sin saber
- # contabilidad: primero el ritmo (qué toca y cuándo), luego cada tarea en su tarjeta.
+ # contabilidad: primero el ritmo (qué toca y cuándo) y las tres piezas del libro,
+ # luego cada tarea en su tarjeta.
  # El id de cada tarjeta es el ancla a la que apuntan los «?» de las pantallas. #}
 {% import '_macros/csa.html.twig' as csa %}
 
@@ -7,8 +8,8 @@
     {% block body %}
         {% import '_macros/csa.html.twig' as csa %}
         <ol class="help-steps">
-            <li><strong>Cada semana</strong>: meter los movimientos del banco y revisar las facturas que hayan llegado.</li>
-            <li><strong>Cada mes</strong>: preparar y enviar la remesa de cuotas, y comprobar que el saldo de cada cuenta coincide con el del banco.</li>
+            <li><strong>Cada semana</strong>: revisar las facturas que hayan llegado.</li>
+            <li><strong>Cada mes</strong>: subir el extracto de cada banco y el PDF de la tarjeta, preparar y enviar la remesa de cuotas, y contar las cajas de efectivo (el bot de Telegram lo pide a fin de mes).</li>
             <li><strong>Cada trimestre</strong>: mandar a la gestoría el paquete del trimestre. Hay hasta el <strong>día 5</strong> del mes siguiente (el del último trimestre, el 5 de enero): la gestoría necesita esos días para presentar los impuestos antes del 20.</li>
             <li><strong>Cada año</strong>: la hoja de cuentas para la asamblea y el presupuesto del año siguiente.</li>
         </ol>
@@ -23,22 +24,89 @@
     {% endblock %}
 {% endembed %}
 
-{% embed '_components/csa_card.html.twig' with { id: 'movimientos', title: 'Meter los movimientos del banco' } %}
+{% embed '_components/csa_card.html.twig' with { id: 'conceptos', title: 'Factura, apunte y movimiento: tres cosas distintas' } %}
     {% block body %}
         {% import '_macros/csa.html.twig' as csa %}
         <ol class="help-steps">
-            <li>Descarga de la banca online los movimientos desde el último que hay en el libro. La portada dice hasta qué día está al día cada cuenta.</li>
-            <li>En <strong>Movimientos</strong>, pulsa <strong>«Anotar apunte»</strong>.</li>
-            <li>Elige la <strong>cuenta</strong>, pon la <strong>fecha</strong> que dice el banco y si el dinero <strong>entra</strong> o <strong>sale</strong>. El <strong>importe</strong> va siempre en positivo: el signo lo pone «entra» o «sale».</li>
-            <li>Elige la <strong>partida</strong> (en qué se ha ingresado o gastado) y escribe un <strong>concepto</strong> que se entienda dentro de un año.</li>
-            <li>Si es un gasto con factura, pon el <strong>proveedor</strong> y el <strong>número de factura</strong>. Lo mejor es subir la factura (tarjeta siguiente): al confirmarla se engancha a este apunte.</li>
+            <li><strong>Movimiento</strong>: lo que dice el banco. Llega al subir el extracto y no se escribe a mano: es la prueba de que el dinero se movió. Se ven en <strong>Extractos</strong>.</li>
+            <li><strong>Apunte</strong>: lo que dice nuestro libro. Lleva la cuenta, la fecha, el importe y la <strong>partida</strong> (en qué se gastó o de dónde entró). Se ven en <strong>Movimientos</strong>, que, pese al nombre, es la lista de apuntes del libro.</li>
+            <li><strong>Factura</strong>: el papel que justifica un gasto. Se sube en <strong>Facturas</strong> y, al aceptarla, queda enganchada a su apunte.</li>
+        </ol>
+        <p>Lo normal es que cada movimiento del banco tenga su apunte, y cada gasto, su factura. La app los junta sola cuando no hay duda: mismo importe al céntimo y fechas cercanas.</p>
+        <ol class="help-steps">
+            <li><strong>Llega antes la factura</strong> y se paga por banco: al aceptarla queda «esperando el pago». Cuando subes el extracto con ese cargo, el apunte se crea solo con la partida de la factura.</li>
+            <li><strong>Llega antes el extracto</strong>: el movimiento queda sin apunte o se anota solo. Al aceptar la factura después, sale «Este pago ya está en el libro»: deja marcado ese apunte y se engancha, sin contar el gasto dos veces.</li>
+            <li><strong>Se paga en efectivo o con tarjeta</strong>: al aceptar la factura, el apunte se crea en ese momento en la caja o en la tarjeta. El PDF de la tarjeta lo ligará después.</li>
         </ol>
         {{ csa.callout(
-            'Para comprobar que está bien: en Movimientos elige la cuenta y mira el saldo tras el último movimiento. Tiene que coincidir con el del extracto del banco ese mismo día. Si no coincide, falta un movimiento o hay un importe mal.',
+            'Un movimiento no se puede crear a mano, a propósito: si se pudiera teclear, el cuadre con el banco no probaría nada. Si aún no tienes el extracto, anota el apunte; cuando lo subas, se ligan solos.',
+            'info'
+        ) }}
+    {% endblock %}
+{% endembed %}
+
+{% embed '_components/csa_card.html.twig' with { id: 'extractos', title: 'Subir el extracto del banco cada mes' } %}
+    {% block body %}
+        {% import '_macros/csa.html.twig' as csa %}
+        <ol class="help-steps">
+            <li>Descarga de la banca online los movimientos del mes: el fichero <strong>Norma 43</strong> o la hoja de <strong>Excel</strong>. Si hay meses atrasados, se pueden subir más tarde, en cualquier orden.</li>
+            <li>En <strong>Extractos</strong>, pulsa <strong>«Subir extracto»</strong>, elige de qué cuenta es y elige el fichero.</li>
+            <li>La app comprueba que el fichero es de esa cuenta y que su saldo inicial sigue al del extracto anterior. Si algo no cuadra, no guarda nada y dice por qué. Subir dos veces el mismo no duplica nada.</li>
+            <li>Al guardarlo, la app <strong>liga</strong> cada movimiento con el apunte que ya lo tenía y <strong>anota sola</strong> lo que no deja duda: el pago de una factura que lo esperaba, la liquidación de la tarjeta, el cobro de una remesa y lo que ya se anotó al menos dos veces, siempre con la misma partida.</li>
+            <li>Se abre el <strong>cuadre</strong>: lo que dice el banco frente a lo que dice el libro. Repasa sus tres listas (abajo).</li>
+        </ol>
+        <p><strong>Las tres listas del cuadre</strong>:</p>
+        <ol class="help-steps">
+            <li><strong>Movimientos del banco sin apunte</strong>: elige la partida y pulsa <strong>«Anotar»</strong>. Si la app propone un apunte que ya existe, pulsa <strong>«Es éste»</strong>.</li>
+            <li><strong>Anotados solos</strong>: mira la partida que puso la app. Cámbiala si no es y pulsa <strong>«Guardar»</strong>; si está bien, guarda tal cual. Al guardar deja de salir.</li>
+            <li><strong>Apuntes de estas fechas que el banco no trae</strong>: apuntes del libro sin movimiento. Puede ser una fecha o un importe mal tecleado (corrígelo), un pago que se hizo en efectivo y no por esta cuenta (cambia la cuenta) o un gasto que no existió (bórralo).</li>
+        </ol>
+        {{ csa.callout(
+            'Si anotas o corriges algo después (por ejemplo, aceptas la factura que faltaba), pulsa «Volver a cruzar con el libro» en el extracto: liga y anota lo que ahora ya no deja duda.',
             'info', 'check'
         ) }}
         {{ csa.callout(
-            'Si la portada avisa de que un banco lleva más de 30 días sin apuntes, es esto lo que falta. Todo lo demás (el paquete de la gestoría, los cobros, la hoja de la asamblea) sale de este libro.',
+            'La app sólo avisa de un apunte sin movimiento cuando subes el extracto de esas fechas. Si un mes no se sube, nadie compara ese mes con el banco.',
+            'warning'
+        ) }}
+    {% endblock %}
+{% endembed %}
+
+{% embed '_components/csa_card.html.twig' with { id: 'tarjeta', title: 'Los gastos con tarjeta' } %}
+    {% block body %}
+        {% import '_macros/csa.html.twig' as csa %}
+        <ol class="help-steps">
+            <li>El banco no trae cada compra con tarjeta: trae <strong>un solo cargo al mes</strong>, la liquidación. La app lo anota sola como un <strong>traspaso</strong> del banco a la cuenta «Tarjeta», porque el dinero sigue siendo de la asociación.</li>
+            <li>Las compras, una a una, salen en el <strong>«Extracto liquidación de tarjeta de crédito»</strong>: el PDF que se baja de la app de Fiare (del 27 de un mes al 27 del siguiente).</li>
+            <li>Súbelo en <strong>Extractos → «Subir extracto»</strong>, eligiendo la cuenta de la <strong>tarjeta</strong>. Las compras van a la tarjeta, nunca al banco.</li>
+            <li>En su cuadre, la línea <strong>«RECIBO LIQUIDACIÓN ANTERIOR»</strong> se liga sola al traspaso: no hay que hacer nada con ella. Las compras con factura aceptada se ligan solas; las demás se anotan como en cualquier extracto.</li>
+        </ol>
+        {{ csa.callout(
+            'Sube primero el extracto del banco y después el de la tarjeta. Si lo haces al revés, el recibo queda sin ligar hasta que pulses «Volver a cruzar con el libro» en el extracto de la tarjeta.',
+            'info'
+        ) }}
+        {{ csa.callout(
+            'No subas el PDF de un mes en el que las compras se apuntaron sueltas en el banco (la manera antigua): el gasto contaría dos veces.',
+            'warning'
+        ) }}
+        {{ csa.callout(
+            'El saldo de la tarjeta en negativo es lo normal: lo gastado que el banco aún no ha liquidado. Si sale en positivo, la liquidación está anotada y faltan compras por anotar: la portada lo avisa.',
+            'info'
+        ) }}
+    {% endblock %}
+{% endembed %}
+
+{% embed '_components/csa_card.html.twig' with { id: 'cajas', title: 'El efectivo: las cajas' } %}
+    {% block body %}
+        {% import '_macros/csa.html.twig' as csa %}
+        <ol class="help-steps">
+            <li>Lo que se paga o se cobra en efectivo va a una <strong>caja</strong>, no al banco. Hay una por sitio donde se guarda dinero (el local, la huerta).</li>
+            <li><strong>Con factura</strong>: al aceptarla, elige la caja como cuenta; el apunte se crea en ese momento. <strong>Sin factura</strong>: en <strong>Movimientos</strong>, «Anotar apunte» con la caja como cuenta.</li>
+            <li>Sacar dinero del banco para la caja no es un gasto: es un <strong>traspaso</strong> (ver «Mover dinero entre cuentas propias»).</li>
+            <li>Una caja no tiene extracto: lo que la comprueba es el <strong>arqueo</strong>. A fin de mes, cuenta el dinero y escríbelo al bot de Telegram: <kbd>caja huerta 400,56</kbd>, con la fecha detrás si no es de hoy (<kbd>caja huerta 400,56 30/10</kbd>). También vale por nota de voz. Si no lo haces, el bot lo pide.</li>
+        </ol>
+        {{ csa.callout(
+            'Si lo contado no coincide con el libro, la portada lo avisa con la diferencia. Suele ser un ticket sin anotar o un traspaso sin registrar: al anotarlo con su fecha, el aviso desaparece solo. La app nunca hace un apunte para que cuadre.',
             'warning'
         ) }}
     {% endblock %}
@@ -49,14 +117,19 @@
         {% import '_macros/csa.html.twig' as csa %}
         <ol class="help-steps">
             <li>Hay dos formas de meterlas: en <strong>Facturas → Recibidas</strong>, botón <strong>«Subir»</strong> (PDF o foto, varias a la vez), o mandándolas al <strong>bot de Telegram</strong>. Por el bot puede mandarlas cualquiera, por ejemplo quien ha pagado la gasolina: mandar no es anotar.</li>
-            <li>La factura <strong>se lee sola</strong> en unos segundos y se queda en la bandeja. Entra en ella.</li>
-            <li>Compara lo leído con el documento, que sale al lado. Corrige lo que esté mal y elige la <strong>partida</strong>.</li>
-            <li>Si el pago ya lo has metido desde el banco, sale <strong>«Este pago ya está en el libro»</strong>: deja marcado ese apunte y la factura se engancha a él, sin contar el gasto dos veces.</li>
-            <li>Pulsa <strong>«Guardar el apunte»</strong>.</li>
+            <li>La factura <strong>se lee sola</strong> en unos segundos y se queda en la bandeja. Si el servicio de lectura está saturado, se reintenta cada hora. Un formato raro (Word, por ejemplo) no se lee: se completa a mano mirando el documento.</li>
+            <li>Entra en ella y compara lo leído con el documento, que sale al lado. Corrige lo que esté mal y elige la <strong>partida</strong>.</li>
+            <li>Elige la <strong>cuenta</strong> con que se pagó: un banco, una caja o la tarjeta. De eso depende cuándo se crea el apunte (ver «Factura, apunte y movimiento»). Si el pago ya está en el libro, sale <strong>«Este pago ya está en el libro»</strong>: deja marcado ese apunte.</li>
+            <li>Pulsa <strong>«Guardar el apunte»</strong>. Una factura que llega tarde, con su trimestre ya entregado a la gestoría, va en el paquete del trimestre actual.</li>
         </ol>
+        <p><strong>El proveedor</strong> se reconoce sólo por el <strong>CIF</strong>, nunca por el nombre (se escribe de mil maneras). Si dice que es nuevo y crees que ya existe, mira en <strong>Proveedores</strong> si el de antes tiene CIF y si coincide con el leído: un CIF mal leído o una ficha sin CIF lo dan por nuevo. Elige el que es en la lista antes de aceptar.</p>
         {{ csa.callout(
             'Si avisa de que ya hay una factura de ese proveedor con el mismo número, es que está repetida: pulsa «Descartar». Anotarla otra vez contaría el gasto doble.',
             'warning'
+        ) }}
+        {{ csa.callout(
+            'La lectura la hace Gemini, el servicio de inteligencia artificial de Google: el documento sale de la app para leerse. No subas por aquí documentos que no sean facturas o tickets.',
+            'info'
         ) }}
     {% endblock %}
 {% endembed %}
@@ -70,6 +143,10 @@
             <li>También se puede contar al <strong>bot de Telegram</strong>, por voz o por escrito: «he pasado 50 € de la caja del local a la de la huerta». No entra en el libro hasta que alguien lo revisa: la portada avisa y en <strong>«Revisar y anotar»</strong> sale el traspaso ya relleno para corregirlo y anotarlo.</li>
             <li>Si un traspaso se quedó con un solo lado, la portada lo avisa. Entra en él: o eliges la otra mitad ya anotada (<strong>«Es ésta»</strong>) o la anotas (<strong>«Anotar la otra mitad»</strong>).</li>
         </ol>
+        {{ csa.callout(
+            'La liquidación mensual de la tarjeta también es un traspaso, pero ése la app lo anota sola al subir el extracto del banco.',
+            'info'
+        ) }}
     {% endblock %}
 {% endembed %}
 
@@ -96,9 +173,14 @@
             <li>Revisa los recibos. Mientras sea borrador se pueden corregir, añadir o quitar.</li>
             <li>Pulsa <strong>«Descargar el Excel»</strong> y súbelo a la banca online de Fiare.</li>
             <li>Vuelve a la remesa y pulsa <strong>«Ya está enviada»</strong>. Desde ese momento no se puede cambiar.</li>
+            <li>Cuando el banco la cobre, su abono llega con el extracto: al subirlo, la app lo anota sola con la partida de la remesa.</li>
         </ol>
         {{ csa.callout(
             'Si algún recibo tiene un problema, la remesa lo dice y no deja darla por enviada hasta arreglarlo. Las cuotas que no se pueden cobrar todavía no van en la remesa: están en Socios → «Cuotas del mes», con el motivo (esa pantalla pide permiso de socios).',
+            'info'
+        ) }}
+        {{ csa.callout(
+            'Un recibo devuelto es una deuda de esa persona hasta que se decide qué hacer, en Remesas → «Recibos devueltos»: volver a cobrarlo en una remesa, enlazar lo que pagó por otro lado o cerrarlo. El libro no se toca: la devolución ya la trae el banco.',
             'info'
         ) }}
     {% endblock %}
@@ -108,7 +190,7 @@
     {% block body %}
         {% import '_macros/csa.html.twig' as csa %}
         <ol class="help-steps">
-            <li>Antes, deja el trimestre completo: los movimientos del banco metidos hasta el último día y las facturas de la bandeja revisadas.</li>
+            <li>Antes, deja el trimestre completo: los extractos de los bancos y de la tarjeta subidos hasta el último día, y las facturas de la bandeja revisadas.</li>
             <li>En <strong>Informes → Para la gestoría</strong> sale el trimestre que toca. Avisa de las facturas que siguen en la bandeja sin anotar, de los gastos sin factura y de las facturas con alguna observación. Si el libro de un banco no llega al final del trimestre, lo dice la tarea de la portada.</li>
             <li>Pulsa <strong>«Descargar el ZIP»</strong>: lleva las facturas renombradas y los libros. Súbelo a la carpeta de la gestoría.</li>
             <li>Pulsa <strong>«Marcar como entregado»</strong>.</li>
@@ -125,11 +207,30 @@
         {% import '_macros/csa.html.twig' as csa %}
         <ol class="help-steps">
             <li>Para la asamblea, en <strong>Informes → Para la asamblea</strong> está la hoja del año: lo previsto frente a lo que de verdad entró y salió, y el dinero de cada cuenta. Se imprime o se guarda en PDF.</li>
-            <li>Para el presupuesto del año siguiente, en <strong>Informes → Presupuestos</strong>, copia el de este año con el botón de copiar: se copia con todas sus cifras y sin aprobar. Con el lápiz («Nombre, año y notas») ponle el año nuevo, y con el botón de la tabla («Las cifras») ajusta lo que cambie.</li>
-            <li>Cuando la asamblea lo apruebe, en su ficha marca <strong>«Aprobado en asamblea»</strong> con la fecha. Contra ése se mide «Cómo vamos».</li>
+            <li>Para el presupuesto del año siguiente, en <strong>Presupuestos</strong>, copia el de este año con el botón de copiar: se copia con todas sus cifras y sin aprobar. Con el lápiz («Nombre, año y notas») ponle el año nuevo, y con el botón de la tabla («Las cifras») ajusta lo que cambie.</li>
+            <li>Cuando la asamblea lo apruebe, en su ficha marca <strong>«Aprobado en asamblea»</strong> con la fecha.</li>
         </ol>
         {{ csa.callout(
-            'Un presupuesto aprobado no se borra: si a mitad de año hace falta revisarlo, se copia y se trabaja sobre la copia.',
+            'Un presupuesto aprobado no se borra: si a mitad de año hace falta revisarlo, se copia y se trabaja sobre la copia. Con «Poner en vigor», el año (portada, partidas, coste de la cesta y «Cómo vamos») se mide contra la copia; la hoja de la asamblea sigue comparando con el aprobado.',
+            'info'
+        ) }}
+    {% endblock %}
+{% endembed %}
+
+{% embed '_components/csa_card.html.twig' with { id: 'como-vamos', title: '«Cómo vamos» y «¿Y si…?»' } %}
+    {% block body %}
+        {% import '_macros/csa.html.twig' as csa %}
+        <ol class="help-steps">
+            <li><strong>Cómo vamos</strong> compara lo real del libro con el presupuesto <strong>en vigor</strong>, y proyecta cómo acabará el año: lo real hasta el último mes completo y lo presupuestado el resto.</li>
+            <li><strong>¿Y si…?</strong> parte del presupuesto de la fila donde pulsas el botón (no siempre el en vigor) y cambia sólo los meses que faltan: más cestas, otro precio, una persona contratada más, una compra grande. La diferencia entre las dos líneas es exactamente lo que has cambiado.</li>
+            <li>En <strong>¿Y si…?</strong>, si tocas el personal, los sueldos de los meses que faltan salen de las fichas de <strong>Trabajadores</strong> y sustituyen a lo presupuestado. Si el presupuesto contaba otra cosa, esa diferencia también sale en el escenario: un escenario «mejor» de lo esperado puede ser que el presupuesto contaba sueldos de más.</li>
+        </ol>
+        {{ csa.callout(
+            'Si las dos pantallas no dan la misma cifra, mira dos cosas: si el escenario parte del mismo presupuesto que «Cómo vamos», y hasta qué mes cuenta lo real cada una (lo dicen en su cabecera). «Cómo vamos» usa el último mes completo; el escenario, el último mes con apuntes.',
+            'info'
+        ) }}
+        {{ csa.callout(
+            'Un escenario no se guarda: es su enlace. Si convence, copia el presupuesto y escribe esas cifras en la copia.',
             'info'
         ) }}
     {% endblock %}

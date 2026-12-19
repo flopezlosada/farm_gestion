@@ -93,8 +93,9 @@ class HelpControllerTest extends AbstractAuthenticatedTest
         $crawler = $client->request('GET', '/gestion/help/contabilidad/fragment');
         $this->assertResponseIsSuccessful();
 
-        // Las que usan los «?» de portada, movimientos, facturas, remesas, gestoría y presupuestos.
-        foreach (['ritmo', 'movimientos', 'facturas', 'emitidas', 'remesa', 'gestoria', 'anual'] as $anchor) {
+        // Las que usan los «?» de las pantallas de contabilidad: portada, movimientos,
+        // extractos, cuentas, facturas, remesas, gestoría, presupuestos y «Cómo vamos».
+        foreach (['ritmo', 'conceptos', 'extractos', 'tarjeta', 'cajas', 'traspasos', 'facturas', 'emitidas', 'remesa', 'gestoria', 'anual', 'como-vamos'] as $anchor) {
             $this->assertCount(1, $crawler->filter('#' . $anchor), sprintf('Falta la tarjeta #%s.', $anchor));
         }
     }

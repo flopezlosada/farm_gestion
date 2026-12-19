@@ -5,7 +5,6 @@ namespace App\Mailer;
 use App\Entity\NotificationLog;
 use App\Service\AppSettings;
 use App\Service\Notification\NotificationRecorder;
-use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -40,13 +39,11 @@ use Symfony\Component\Mime\RawMessage;
  */
 class RecordingMailer implements MailerInterface
 {
-    /** Tipo con el que se apunta un correo del que no se puede deducir cuál es. */
-    private const KIND_UNKNOWN = 'sin_clasificar';
-
     public function __construct(
         private readonly MailerInterface $inner,
         private readonly NotificationRecorder $recorder,
         private readonly AppSettings $settings,
+        private readonly MailDeliveryContext $context,
     ) {
     }
 
@@ -62,7 +59,7 @@ class RecordingMailer implements MailerInterface
      */
     public function send(RawMessage $message, ?Envelope $envelope = null): void
     {
-        $kind = $this->kindOf($message);
+        $kind = $this->context->kindOverride() ?? MailKind::of($message);
         $subject = $message instanceof Email ? $message->getSubject() : null;
         $targets = $this->targetsOf($message, $envelope);
 
@@ -91,50 +88,15 @@ class RecordingMailer implements MailerInterface
     }
 
     /**
-     * Qué aviso es, deducido del nombre de la plantilla:
-     * "email/pickup_reminder.html.twig" → "pickup_reminder".
-     *
-     * Un correo sin plantilla (los pocos que se componen a mano) se apunta como
-     * sin clasificar en vez de quedarse fuera: en el registro tiene que estar
-     * todo, aunque de algunos sólo se sepa el asunto.
-     */
-    private function kindOf(RawMessage $message): string
-    {
-        if (!$message instanceof TemplatedEmail) {
-            return self::KIND_UNKNOWN;
-        }
-
-        $template = $message->getHtmlTemplate() ?? $message->getTextTemplate();
-        if ($template === null) {
-            return self::KIND_UNKNOWN;
-        }
-
-        $name = basename($template);
-        foreach (['.html.twig', '.txt.twig', '.twig'] as $suffix) {
-            if (str_ends_with($name, $suffix)) {
-                return substr($name, 0, -\strlen($suffix));
-            }
-        }
-
-        return $name;
-    }
-
-    /**
-     * A quién iba: las direcciones del "To", y si no hubiera (un correo sólo
-     * con copia oculta), las del sobre. Una línea de bitácora por destinatario,
-     * porque la pregunta que se le hace al registro siempre es por una persona.
+     * A quién iba ({@see MailRecipients}). Una línea de bitácora por
+     * destinatario, porque la pregunta que se le hace al registro siempre es por
+     * una persona.
      *
      * @return list<string>
      */
     private function targetsOf(RawMessage $message, ?Envelope $envelope): array
     {
-        $addresses = $message instanceof Email ? $message->getTo() : [];
-
-        if ($addresses === [] && $envelope !== null) {
-            $addresses = $envelope->getRecipients();
-        }
-
-        $targets = array_map(static fn ($address) => $address->getAddress(), $addresses);
+        $targets = MailRecipients::of($message, $envelope);
 
         // Un mensaje sin destinatario legible sigue mereciendo su línea: si no,
         // un fallo de configuración que deja correos sin "To" se vería como que

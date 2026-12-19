@@ -43,6 +43,7 @@
         {% if is_granted('ROLE_GESTION_CONTABILIDAD_EDIT') %}
             <a href="{{ path('accounting_account_edit', { id: account.id }) }}" class="prl-btn"><i class="fa fa-pencil"></i> Cambiar datos</a>
         {% endif %}
+        {{ csa.help('contabilidad', account.card ? 'tarjeta' : (account.bank ? 'extractos' : 'cajas'), 'Ayuda: esta cuenta') }}
     </div>
 
     <div class="prl-stats">

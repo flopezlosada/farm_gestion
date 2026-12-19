@@ -44,13 +44,19 @@ class BankStatementImporter
     }
 
     /**
-     * Las cuentas a las que se puede subir un extracto: de banco y activas.
+     * Las cuentas a las que se puede subir un extracto: de banco o tarjeta, y activas.
      *
      * @return list<FinancialAccount>
      */
     public function uploadableAccounts(): array
     {
-        return array_values(array_filter($this->accounts->findActive(), static fn (FinancialAccount $a): bool => $a->isBank()));
+        return array_values(array_filter($this->accounts->findActive(), self::takesStatements(...)));
+    }
+
+    /** Si la cuenta tiene extracto: un banco o una tarjeta. Una caja de efectivo no. */
+    private static function takesStatements(FinancialAccount $account): bool
+    {
+        return $account->isBank() || $account->isCard();
     }
 
     /**
@@ -83,6 +89,7 @@ class BankStatementImporter
                 $fresh[] = new BankStatementLine($account, $movement, $ordinal);
             }
         }
+        $this->assertSettlementsBooked($account, $fresh);
 
         // Una transacción: los movimientos, el extracto, lo ligado y lo anotado, o nada.
         [$linked, $booked] = $this->em->wrapInTransaction(function () use ($statement, $fresh, $by): array {
@@ -97,11 +104,38 @@ class BankStatementImporter
     }
 
     /**
+     * Que cada recibo de liquidación del extracto de una tarjeta tiene ya su traspaso en
+     * el libro: la mitad que entra en la tarjeta, que anota sola la liquidación al subir
+     * el extracto del banco ({@see CardSettlementBooker}). Sin ella el recibo quedaría
+     * suelto y, si el mes se anotó a la antigua (las compras sueltas en el banco), las
+     * compras del PDF se contarían dos veces.
+     *
+     * @param list<BankStatementLine> $fresh Los movimientos nuevos del extracto, aún sin guardar.
+     *
+     * @throws Norma43Exception Si falta el traspaso de algún recibo.
+     */
+    private function assertSettlementsBooked(FinancialAccount $account, array $fresh): void
+    {
+        if (!$account->isCard()) {
+            return;
+        }
+        $receipts = array_values(array_filter($fresh, static fn (BankStatementLine $l): bool => $l->getAmountCents() > 0));
+        foreach ($this->matcher->candidatesFor($receipts) as ['line' => $line, 'candidates' => $candidates]) {
+            if ($candidates === []) {
+                throw new Norma43Exception(sprintf(
+                    'No encuentro en el libro el traspaso del banco a «%s» de %s del %s. Sube antes el extracto del banco de ese mes. Si ese mes lo anotaste a mano, con las compras sueltas en el banco, no subas su PDF: se contarían dos veces.',
+                    $account->getName(), self::money($line->getAmountCents()), $line->getOperationDate()->format('d/m/Y'),
+                ));
+            }
+        }
+    }
+
+    /**
      * Que el fichero es de esa cuenta y sigue a lo ya subido. Devuelve la cuenta leída
      * y el extracto ya subido de esas mismas fechas, si lo hay.
      *
      *  - Una sola cuenta en el fichero: con varias no se sabe cuál es la elegida.
-     *  - De banco y activa.
+     *  - De banco o tarjeta, y activa.
      *  - IBAN: si el fichero lo trae (Caixa sí, la hoja de Fiare no), ni es el de otra
      *    cuenta del libro ni contradice el de ésta.
      *  - Mismas fechas que uno ya subido: los mismos saldos. Si no, el saldo inicial es
@@ -122,8 +156,8 @@ class BankStatementImporter
             throw new Norma43Exception(sprintf('El fichero trae %d cuentas. Bájalo de una sola, la de «%s».', \count($file->accounts), $account->getName()));
         }
         $read = $file->accounts[0];
-        if (!$account->isBank() || !$account->isActive()) {
-            throw new Norma43Exception(sprintf('«%s» no es una cuenta de banco activa: no se le puede subir un extracto.', $account->getName()));
+        if (!self::takesStatements($account) || !$account->isActive()) {
+            throw new Norma43Exception(sprintf('«%s» no es una cuenta de banco ni una tarjeta activa: no se le puede subir un extracto.', $account->getName()));
         }
         $this->assertSameIban($read, $account);
         $same = $this->statements->findSamePeriod($account, $read->from, $read->to);

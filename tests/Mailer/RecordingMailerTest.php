@@ -3,8 +3,10 @@
 namespace App\Tests\Mailer;
 
 use App\Entity\NotificationLog;
+use App\Mailer\MailDeliveryContext;
 use App\Mailer\RecordingMailer;
 use App\Service\AppSettings;
+use App\Service\Cron\CronRunContext;
 use App\Service\Notification\NotificationRecorder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
@@ -98,7 +100,7 @@ class RecordingMailerTest extends TestCase
         $inner = $this->createMock(MailerInterface::class);
         $inner->method('send')->willThrowException(new TransportException('el servidor dice que no'));
 
-        $mailer = new RecordingMailer($inner, $recorder, $this->settings(true));
+        $mailer = new RecordingMailer($inner, $recorder, $this->settings(true), $this->context());
 
         $this->expectException(TransportException::class);
         $mailer->send((new Email())->to('quien@test.org')->subject('Da igual')->text('hola'));
@@ -130,7 +132,13 @@ class RecordingMailerTest extends TestCase
             $this->createMock(MailerInterface::class),
             $recorder,
             $this->settings($enabled),
+            $this->context(),
         );
+    }
+
+    private function context(): MailDeliveryContext
+    {
+        return new MailDeliveryContext(new CronRunContext());
     }
 
     private function settings(bool $enabled): AppSettings

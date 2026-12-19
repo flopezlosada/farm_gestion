@@ -4,6 +4,7 @@ namespace App\Tests\Service\Accounting\Norma43;
 
 use App\Service\Accounting\Norma43\BankSpreadsheetReader;
 use App\Service\Accounting\Norma43\BankStatementReader;
+use App\Service\Accounting\Norma43\CardStatementPdfReader;
 use App\Service\Accounting\Norma43\Norma43Account;
 use App\Service\Accounting\Norma43\Norma43Exception;
 use App\Service\Accounting\Norma43\Norma43Reader;
@@ -144,7 +145,7 @@ class BankSpreadsheetReaderTest extends TestCase
      */
     public function testElLectorComunEligePorContenidoYLaIdentidadNoDependeDelFormato(): void
     {
-        $reader = new BankStatementReader(new Norma43Reader(), new BankSpreadsheetReader());
+        $reader = new BankStatementReader(new Norma43Reader(), new BankSpreadsheetReader(), new CardStatementPdfReader());
         $n43 = N43::file(N43::account('9999', '0001', '0012345678', '910301', '910331', 150000, [['910305', -4550, ['RECIBO LUZ']]]));
         $sheet = BankSheet::caixaLike('ES1299990001110012345678', 1500.00, [['2091-03-05', -45.50, 'RECIBO LUZ']]);
 

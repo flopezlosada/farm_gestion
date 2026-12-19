@@ -71,6 +71,8 @@ class NotificationExtension extends AbstractExtension
         'staff_monthly_summary' => 'Resumen mensual de jornada',
         'staff_absence_requested' => 'Ausencia de un trabajador por decidir',
         'work_absence_decided' => 'Ausencia aprobada o rechazada',
+        'work_vacation_balance' => 'Saldo de vacaciones',
+        'staff_vacation_carryover' => 'Vacaciones arrastradas por gastar',
         'accounting_official_notice' => 'Aviso de notificación oficial',
         'accounting_watch_urgent' => 'Contabilidad · tarea urgente',
         'accounting_watch_weekly' => 'Contabilidad · resumen semanal',
