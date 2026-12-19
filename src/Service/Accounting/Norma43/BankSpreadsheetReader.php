@@ -29,6 +29,9 @@ class BankSpreadsheetReader
     /** Un IBAN español en un título, con o sin espacios cada cuatro cifras. */
     private const IBAN_PATTERN = '/ES\d{2}(?:\s?\d{4}){5}/';
 
+    /** «-1.234,56», «12,5» o «7», con «EUR» o «€» opcional detrás. */
+    private const SPANISH_NUMBER_PATTERN = '/^(-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\s*(?:EUR|€)?$/u';
+
     /** Firmas del contenedor: Excel 97 (OLE) y Excel 2007+ (zip). */
     private const SIGNATURES = ["\xD0\xCF\x11\xE0", "PK\x03\x04"];
 
@@ -150,16 +153,18 @@ class BankSpreadsheetReader
     private static function movements(array $rows, array $columns): array
     {
         $movements = [];
+        $swapDate = self::mixesTextAndSerialDates($rows, $columns['date']);
+        $swapValue = $columns['value'] !== null && self::mixesTextAndSerialDates($rows, $columns['value']);
         foreach ($rows as $index => $row) {
             if (array_filter($row, static fn (mixed $cell): bool => $cell !== null && trim((string) $cell) !== '') === []) {
                 continue;
             }
             $no = $index + 1;
-            $date = self::date($row[$columns['date']] ?? null, $no);
+            $date = self::date($row[$columns['date']] ?? null, $no, $swapDate);
             $movements[] = [
                 'movement' => new Norma43Movement(
                     $date,
-                    $columns['value'] !== null ? self::date($row[$columns['value']] ?? null, $no) : $date,
+                    $columns['value'] !== null ? self::date($row[$columns['value']] ?? null, $no, $swapValue) : $date,
                     '',
                     '',
                     self::cents($row[$columns['amount']] ?? null, $no, 'importe'),
@@ -246,31 +251,88 @@ class BankSpreadsheetReader
     }
 
     /**
-     * Una fecha de la hoja: Excel la guarda como número de días.
+     * Si la columna mezcla fechas en texto («30/11/2026») y fechas de Excel. Es lo que
+     * deja un CSV con fechas «dd/mm/aaaa» abierto con un Excel o una hoja en configuración
+     * americana: las que no pueden ser «mm/dd» (día mayor de 12) se quedan en texto y las
+     * demás se convierten en fecha con el día y el mes cambiados.
      *
-     * @throws Norma43Exception
+     * @param array<int, list<mixed>> $rows
      */
-    private static function date(mixed $cell, int $row): \DateTimeImmutable
+    private static function mixesTextAndSerialDates(array $rows, int $column): bool
     {
-        if (!is_numeric($cell)) {
-            throw new Norma43Exception(sprintf('Fila %d: «%s» no es una fecha de la hoja.', $row, mb_substr((string) $cell, 0, 30)));
-        }
+        $cells = array_filter(array_map(static fn (array $row): mixed => $row[$column] ?? null, $rows), static fn (mixed $cell): bool => $cell !== null && trim((string) $cell) !== '');
+        $serials = array_filter($cells, 'is_numeric');
 
-        return new \DateTimeImmutable(ExcelDate::excelToDateTimeObject((float) $cell)->format('Y-m-d'));
+        return $serials !== [] && \count($serials) < \count($cells);
     }
 
     /**
-     * Un importe de la hoja en céntimos, con su signo.
+     * Una fecha de la hoja: Excel la guarda como número de días, o como texto «dd/mm/aaaa»
+     * si viene de un CSV (el de CaixaBank desde el móvil).
+     *
+     * @param bool $swapped Si el número de Excel trae el día y el mes cambiados, {@see mixesTextAndSerialDates()}.
+     *
+     * @throws Norma43Exception
+     */
+    private static function date(mixed $cell, int $row, bool $swapped): \DateTimeImmutable
+    {
+        if (is_numeric($cell)) {
+            $date = ExcelDate::excelToDateTimeObject((float) $cell);
+
+            return $swapped
+                ? self::validDate($date->format('Y'), $date->format('d'), $date->format('m'), $cell, $row)
+                : new \DateTimeImmutable($date->format('Y-m-d'));
+        }
+        $text = trim((string) $cell);
+        if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $text, $m) !== 1) {
+            throw new Norma43Exception(sprintf('Fila %d: «%s» no es una fecha de la hoja.', $row, mb_substr((string) $cell, 0, 30)));
+        }
+
+        return self::validDate($m[3], $m[2], $m[1], $cell, $row);
+    }
+
+    /**
+     * La fecha de año, mes y día, o error si no existe en el calendario.
+     *
+     * @throws Norma43Exception
+     */
+    private static function validDate(string $year, string $month, string $day, mixed $cell, int $row): \DateTimeImmutable
+    {
+        if (!checkdate((int) $month, (int) $day, (int) $year)) {
+            throw new Norma43Exception(sprintf('Fila %d: «%s» no es una fecha de la hoja.', $row, mb_substr((string) $cell, 0, 30)));
+        }
+
+        return new \DateTimeImmutable(sprintf('%s-%s-%s', $year, $month, $day));
+    }
+
+    /**
+     * Un importe de la hoja en céntimos, con su signo. Acepta el número de Excel y el
+     * texto en formato español con la moneda pegada («5.265,91EUR»), que es como el CSV
+     * de la banca deja el saldo cuando se abre con Excel.
      *
      * @throws Norma43Exception
      */
     private static function cents(mixed $cell, int $row, string $what): int
     {
-        if (!is_numeric($cell)) {
+        $amount = is_numeric($cell) ? (float) $cell : self::spanishNumber((string) $cell);
+        if ($amount === null) {
             throw new Norma43Exception(sprintf('Fila %d: el %s «%s» no es un número.', $row, $what, mb_substr((string) $cell, 0, 30)));
         }
 
-        return (int) round((float) $cell * 100);
+        return (int) round($amount * 100);
+    }
+
+    /**
+     * Un número escrito a la española («-1.234,56», con «EUR» o «€» detrás), o null si el
+     * texto no es exactamente eso.
+     */
+    private static function spanishNumber(string $text): ?float
+    {
+        if (preg_match(self::SPANISH_NUMBER_PATTERN, trim($text), $m) !== 1) {
+            return null;
+        }
+
+        return (float) str_replace(['.', ','], ['', '.'], $m[1]);
     }
 
     /** El nombre de una columna sin mayúsculas, tildes ni blancos de más. */
