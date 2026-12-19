@@ -60,15 +60,15 @@ function initSettings() {
         var head = e.target.closest('.cfg-row__main, .cfg-row__meta, .cfg-caret');
         var row = head && head.closest('[data-cfg-expandable]');
         if (row && row.contains(head) && head.parentNode === row) { setOpen(row, !row.classList.contains('is-open')); return; }
-        // Abierta, cualquier punto muerto del panel la pliega: texto, huecos,
-        // franja de última ejecución. Se respetan los controles, los enlaces,
-        // los ajustes propios (tienen su propio pliegue) y una selección de texto.
-        var panel = e.target.closest('.cfg-row__panel');
-        var open = panel && panel.parentNode.matches('[data-cfg-expandable].is-open') ? panel.parentNode : null;
+        // Abierta, el espacio vacío de la fila la pliega. El texto y los
+        // controles no: ahí el clic es para seleccionar o para operar. Cuenta
+        // como vacío lo que cae sobre la propia fila o sobre el panel, no sobre
+        // un hijo suyo; y si el clic cierra una selección de texto, tampoco.
+        var target = e.target;
+        var blank = target.matches('[data-cfg-expandable].is-open') ? target
+            : (target.matches('.cfg-row__panel') && target.parentNode.matches('.is-open') ? target.parentNode : null);
         var selecting = window.getSelection && !window.getSelection().isCollapsed;
-        if (open && !selecting && !e.target.closest('a, button, input, select, textarea, label, .cfg-attached, .cfg-example')) {
-            setOpen(open, false);
-        }
+        if (blank && !selecting) { setOpen(blank, false); }
     });
 
     // --- Buscador ----------------------------------------------------

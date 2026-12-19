@@ -193,3 +193,6 @@
     .cfg-row--task { grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "caret main control" ". meta meta"; }
     .cfg-cols { display: none; }
 }
+/* Abierta, el vacío pliega (manita) y el texto del panel se selecciona (cursor de texto). */
+.cfg-row.is-open { cursor: pointer; }
+.cfg-row.is-open > .cfg-row__panel > * { cursor: auto; }
