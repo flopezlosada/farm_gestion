@@ -59,7 +59,7 @@
     display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 18px; align-items: start; margin-bottom: 18px;
 }
-@media (max-width: 900px) { .usr-cols { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .usr-cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- botones (fuente garantizada, sin depender del macro) ---------- */
 .usr-btn {
@@ -119,7 +119,19 @@
     font-family: 'Fraunces', serif; font-weight: 500; font-size: 15px;
     color: var(--csa-ink); line-height: 1.3; word-wrap: break-word; min-width: 0;
 }
-@media (max-width: 700px) { .usr-defs { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .usr-defs { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- móvil: la cabecera se apila ----------
+ * El correo (nombre de la cuenta) es largo y los botones no se partían: la
+ * cabecera se salía por la derecha. El título se parte donde haga falta y los
+ * botones pasan a una línea propia que envuelve. */
+@media (max-width: 768px) {
+    .usr-hero { gap: 14px; }
+    .usr-hero__avatar { width: 48px; height: 48px; font-size: 18px; }
+    .usr-hero__body { min-width: 0; }
+    .usr .usr-hero__title { font-size: 21px; overflow-wrap: anywhere; }
+    .usr-hero__actions { flex: 1 1 100%; flex-wrap: wrap; }
+}
 
 /* socix vinculadx: inicial por palabra, sin subrayado de hover */
 .usr-linked-inline { display: inline-flex; align-items: center; gap: 7px; color: var(--csa-ink); text-decoration: none; }
