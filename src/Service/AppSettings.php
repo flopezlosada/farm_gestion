@@ -1238,7 +1238,8 @@ class AppSettings
         self::CRON_GENERATE_WEEKLY_DELIVERY => [
             'group' => SettingsTopic::Delivery,
             'label' => 'Congelar el listado semanal',
-            'help' => 'Cada lunes blinda el listado del reparto de la semana que entra, para que no se mueva bajo quien reparte (app:generate-weekly-delivery). Es la tarea más delicada: apagada, el listado de la semana NO se congela. Déjala encendida salvo que sepas lo que haces.',
+            'help' => 'Cada lunes blinda el listado del reparto de la semana que entra, para que no se mueva bajo quien reparte (app:generate-weekly-delivery).',
+            'warn' => 'Es la tarea más delicada: apagada, el listado de la semana no se congela. Déjala encendida salvo que sepas lo que haces.',
             'default' => true,
         ],
         self::CRON_PICKUP_REMINDER => [

@@ -329,6 +329,7 @@ class SettingsController extends AbstractController
             'task' => $definition['task'] ?? null,
             'label' => $definition['label'],
             'example' => $definition['example'] ?? null,
+            'warn' => $definition['warn'] ?? null,
             'merged_into' => $definition['merged_into'] ?? null,
             'help' => trim((string) preg_replace('/\s*\(app:[\w:-]+\)/', '', $definition['help'])),
             'value' => $value,

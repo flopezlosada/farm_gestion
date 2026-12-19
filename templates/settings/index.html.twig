@@ -15,7 +15,7 @@
 
 {# Control de un ajuste según su tipo. Los de texto no llevan control aquí:
  # pintan su campo a lo ancho bajo el nombre. #}
-{% macro control(s) %}
+{% macro control(s, labelled = false) %}
         {% if s.type == 'time' %}
             {% set parts = s.value|split(':') %}
             <span class="cfg-time">
@@ -39,6 +39,7 @@
                 <input type="checkbox" class="csa-toggle__input" id="cfg-{{ s.name }}" aria-label="{{ s.label }}"
                        name="settings[{{ s.name }}]" value="1" {{ s.value ? 'checked' }}>
                 <span class="csa-toggle__track"><span class="csa-toggle__thumb"></span></span>
+                {%- if labelled %}<span class="cfg-toggle__on">Activa</span><span class="cfg-toggle__off">Pausada</span>{% endif %}
             </label>
         {% endif %}
 {% endmacro %}
@@ -59,12 +60,13 @@
          {%- if expandable %} data-cfg-expandable{% endif %}>
         <div class="cfg-row__main">
             <span class="cfg-row__label">{{ s.label }}{% if task and task.own_settings %} <span class="cfg-row__tag">{{ task.own_settings == 1 ? '1 ajuste' : task.own_settings ~ ' ajustes' }}</span>{% endif %}</span>
-            {% if s.help %}<span class="cfg-row__desc">{{ s.help }}</span>{% endif %}
+            {% if task %}<span class="cfg-row__desc">{{ task.cadence }}</span>
+            {% elseif s.help %}<span class="cfg-row__desc">{{ s.help }}</span>{% endif %}
             {% if task %}{{ task.warn|raw }}{% endif %}
         </div>
         {% if task %}<div class="cfg-row__meta">{{ task.meta|raw }}</div>{% endif %}
         <div class="cfg-row__control">
-            {{ parts.control(s) }}
+            {{ parts.control(s, task is not null) }}
             {% if s.companion|default(null) %}<span class="cfg-at">a las</span>{{ parts.control(s.companion) }}{% endif %}
         </div>
         {% if expandable %}
@@ -86,6 +88,7 @@
         {% if expandable %}
             <div class="cfg-row__panel">
                 {% if s.help %}<p class="cfg-row__full">{{ s.help }}</p>{% endif %}
+                {% if s.warn|default(null) %}<p class="cfg-callout"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.3v.1"/></svg><span>{{ s.warn }}</span></p>{% endif %}
                 {# Ejemplo con los valores actuales: lo recalcula el JavaScript
                  # al tocar los campos. Sin JavaScript no sale. #}
                 {% if s.example|default(null) %}<p class="cfg-example" data-cfg-example="{{ s.example }}" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/></svg><span class="cfg-example__text"></span></p>{% endif %}
@@ -228,7 +231,7 @@
                                         </span>
                                         <span class="cfg-task__last">
                                             {% if s.last_run %}
-                                                {{ results[s.state]|default('') ? results[s.state] : s.last_run.age }}<br><span>{{ s.last_run.at|date('d/m/Y') }}</span>
+                                                {{ results[s.state]|default('') ? results[s.state] : s.last_run.age }}<br><span>{{ s.last_run.at|format_datetime(pattern='EEE d MMM', locale='es') }}</span>
                                             {% else %}—{% endif %}
                                         </span>
                                     {% endset %}
@@ -243,9 +246,6 @@
                                      # (tras el form de guardado), referenciados por `form=`,
                                      # porque no se pueden anidar formularios. #}
                                     {% set task_panel %}
-                                        {% if s.last_run and s.last_run.detail %}
-                                            <p class="cfg-task__detail">{{ s.last_run.detail }}</p>
-                                        {% endif %}
                                         {% if s.attached is not empty %}
                                             <div class="cfg-attached">
                                                 {% for a in s.attached %}{{ _self.setting_row(a, { nested: true }) }}{% endfor %}
@@ -253,16 +253,16 @@
                                         {% endif %}
                                         <div class="cfg-run">
                                         <dl class="cfg-facts">
-                                            <div><dt>Cadencia</dt><dd>{{ s.schedule }}</dd></div>
-                                            <div><dt>Última ejecución</dt><dd>
+                                            <div><dt>Última vez</dt><dd>
                                                 {%- if s.last_run -%}
-                                                    {{ s.last_run.at|date('d/m/Y') }} · {{ s.last_run.at|date('H:i') }}
+                                                    {{ s.last_run.at|format_datetime(pattern='EEE d MMM', locale='es') }} · {{ s.last_run.at|date('H:i') }}
                                                 {%- else -%}
                                                     sin registro
                                                 {%- endif -%}
                                             </dd></div>
-                                            {% if results[s.state] is defined %}
-                                                <div><dt>Resultado</dt><dd>{{ results[s.state] }}</dd></div>
+                                            {% set outcome = (s.last_run and s.last_run.detail) ? s.last_run.detail : results[s.state]|default(null) %}
+                                            {% if outcome %}
+                                                <div><dt>Resultado</dt><dd>{{ outcome }}</dd></div>
                                             {% endif %}
                                             {% if s.last_run %}
                                                 <div><dt>La lanzó</dt><dd>{{ triggers[s.last_run.trigger]|default(s.last_run.trigger) }}</dd></div>
@@ -271,9 +271,9 @@
                                         <div class="cfg-actions">
                                             {% if s.confirm %}
                                                 <button type="button" class="csa-btn csa-btn--sm cfg-btn-run"
-                                                        onclick="document.getElementById('confirm-cron-{{ idsafe }}').showModal()">Ejecutar ahora</button>
+                                                        onclick="document.getElementById('confirm-cron-{{ idsafe }}').showModal()"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg> Ejecutar ahora</button>
                                             {% else %}
-                                                <button type="submit" form="cronrun-{{ idsafe }}" class="csa-btn csa-btn--sm cfg-btn-run">Ejecutar ahora</button>
+                                                <button type="submit" form="cronrun-{{ idsafe }}" class="csa-btn csa-btn--sm cfg-btn-run"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg> Ejecutar ahora</button>
                                             {% endif %}
                                             {% if s.dry %}
                                                 <button type="submit" form="crondry-{{ idsafe }}" class="cfg-link-btn">Previsualizar</button>
@@ -288,7 +288,7 @@
                                         </div>
                                         </div>
                                     {% endset %}
-                                    {{ _self.setting_row(s, { task: { id: idsafe, attention: s.needs_attention, own_settings: s.attached|length, meta: task_meta, warn: task_warn, panel: task_panel } }) }}
+                                    {{ _self.setting_row(s, { task: { id: idsafe, attention: s.needs_attention, own_settings: s.attached|length, cadence: s.schedule|capitalize, meta: task_meta, warn: task_warn, panel: task_panel } }) }}
                                 {% endfor %}
                             </div>
                         </div>
