@@ -5,7 +5,6 @@ namespace App\Tests\Mailer;
 use App\Mailer\MailBudget;
 use App\Mailer\MailOrigin;
 use App\Repository\NotificationLogRepository;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -38,7 +37,9 @@ class MailBudgetTest extends TestCase
         yield 'manual puntual de 5 que pasaría de 190' => [MailOrigin::Manual, 5, true, 186, 100, false];
     }
 
-    #[DataProvider('reglas')]
+    /**
+     * @dataProvider reglas
+     */
     public function testLaReglaDeReparto(MailOrigin $origin, int $recipients, bool $punctual, int $total, int $automatic, bool $expected): void
     {
         $this->assertSame($expected, MailBudget::fits($origin, $recipients, $punctual, $total, $automatic));

@@ -141,9 +141,15 @@ class MailQueueFlowTest extends KernelTestCase
         return self::getContainer()->get(MailQueue::class)->countPending();
     }
 
+    /**
+     * Deja la bitácora de correo vacía: el cupo se cuenta sobre TODA la bitácora
+     * de la última hora y, en una suite completa, los tests anteriores ya han
+     * apuntado correos en la misma base, que se comerían el cupo del escenario.
+     */
     private function limpiar(): void
     {
         $this->db->executeStatement('DELETE FROM queued_mail');
+        $this->db->executeStatement("DELETE FROM notification_log WHERE channel = 'email'");
         $this->db->executeStatement('DELETE FROM notification_log WHERE target LIKE :p', ['p' => self::PREFIJO . '%']);
     }
 }
