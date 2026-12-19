@@ -66,11 +66,12 @@
         @media (max-width: 768px) {
             #partidas .prl-table thead { display: none; }
             #partidas .prl-table tbody tr, #partidas .prl-table tfoot tr {
-                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 10px 12px;
+                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 12px 14px;
             }
             #partidas .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
-            #partidas .prl-table td { padding: 0; font-size: 13px; white-space: normal; border: 0; }
-            #partidas .prl-table td:first-child { grid-column: 1 / -1; font-size: 14px; }
+            #partidas .prl-table td { padding: 0; font-size: 12.5px; white-space: normal; border: 0; background: transparent; }
+            #partidas .prl-table tr.acc-cat-row { background: rgba(0, 0, 0, 0.025); padding-left: 26px; }
+            #partidas .prl-table td:first-child { grid-column: 1 / -1; font-size: 14.5px; }
             #partidas .prl-table td:nth-child(n+5) { display: none; }
             #partidas .prl-table td.acc-num { white-space: nowrap; text-align: left; }
             #partidas .prl-table td[data-label]::before {
