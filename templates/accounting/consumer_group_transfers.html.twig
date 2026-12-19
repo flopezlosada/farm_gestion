@@ -60,6 +60,11 @@
         .cgt-sum--ok { color: var(--prl-sage-d, #2f4426); }
         .cgt-sum--warn { color: var(--prl-ochre-d, #8c6919); font-weight: 500; }
         .cgt-readonly { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+        @media (max-width: 768px) {
+            /* Celdas con varias líneas: la etiqueta va encima y el contenido ocupa todo el ancho. */
+            .prl-table tbody td.cgt-stack { display: block; }
+            .prl-table tbody td.cgt-stack::before { display: block; margin-bottom: 3px; }
+        }
         @media (max-width: 760px) {
             .cgt-row { grid-template-columns: minmax(0, 1fr); gap: .6rem; padding: .9rem 1rem; }
             .cgt-act .prl-btn { flex: 1 1 auto; justify-content: center; }
@@ -222,10 +227,10 @@
                 <tbody>
                     {% for t in assigned %}
                         <tr id="transferencia-{{ t.id }}">
-                            <td class="tight" data-label="Fecha">{{ t.line.operationDate|date('d/m/Y') }}<br><span class="acc-muted acc-small">{{ t.line.account.name }}</span></td>
+                            <td class="tight cgt-stack" data-label="Fecha">{{ t.line.operationDate|date('d/m/Y') }}<br><span class="acc-muted acc-small">{{ t.line.account.name }}</span></td>
                             <td data-label="Quién paga">{{ t.line.transferPayer ?? t.line.suggestedConcept }}</td>
                             <td class="acc-num" data-label="Importe">{{ fmt.money(t.line.amount) }}</td>
-                            <td data-label="Paga">
+                            <td class="cgt-stack" data-label="Paga">
                                 {% for order in t.orders %}<div>{{ _self.order_label(order) }}</div>{% endfor %}
                                 <span class="prl-chip prl-chip--{{ t.automatic ? 'mod-4' : 'activo' }}"><span class="dot"></span>{{ t.automatic ? 'Asignada sola' : 'Asignada a mano' }}</span>
                             </td>
