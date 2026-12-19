@@ -202,14 +202,14 @@ function initSettings() {
         days_before: function (row) {
             var days = parseInt(row.querySelector('.cfg-num__input').value, 10);
             if (isNaN(days)) { return ''; }
-            return 'Con este valor, para el reparto del ' + dayName(deliveryDay) + ' se envía el ' + dayName(daysBefore(days)) + '.';
+            return 'Con este valor, para el reparto del *' + dayName(deliveryDay) + '* se envía el *' + dayName(daysBefore(days)) + '*.';
         },
         deadline: function (row) {
             var days = parseInt(row.querySelector('.cfg-num__input').value, 10);
             var time = row.querySelectorAll('.cfg-time__input');
             var hh = (time[0].value || '').padStart(2, '0'), mm = (time[1].value || '').padStart(2, '0');
             if (isNaN(days)) { return ''; }
-            return 'Con estos valores, para el reparto del ' + dayName(deliveryDay) + ' el plazo cierra el ' + dayName(daysBefore(days)) + ' a las ' + hh + ':' + mm + '.';
+            return 'Con estos valores, para el reparto del *' + dayName(deliveryDay) + '* el plazo cierra el *' + dayName(daysBefore(days)) + ' a las ' + hh + ':' + mm + '*.';
         }
     };
     function refreshExamples() {

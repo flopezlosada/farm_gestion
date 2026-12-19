@@ -65,7 +65,7 @@
         {% if task %}<div class="cfg-row__meta">{{ task.meta|raw }}</div>{% endif %}
         <div class="cfg-row__control">
             {{ parts.control(s) }}
-            {% if s.companion|default(null) %}{{ parts.control(s.companion) }}{% endif %}
+            {% if s.companion|default(null) %}<span class="cfg-at">a las</span>{{ parts.control(s.companion) }}{% endif %}
         </div>
         {% if expandable %}
             <button type="button" class="cfg-caret" aria-expanded="false" aria-label="Mostrar u ocultar los detalles de «{{ s.label }}»">
@@ -88,7 +88,7 @@
                 {% if s.help %}<p class="cfg-row__full">{{ s.help }}</p>{% endif %}
                 {# Ejemplo con los valores actuales: lo recalcula el JavaScript
                  # al tocar los campos. Sin JavaScript no sale. #}
-                {% if s.example|default(null) %}<p class="cfg-example" data-cfg-example="{{ s.example }}" hidden></p>{% endif %}
+                {% if s.example|default(null) %}<p class="cfg-example" data-cfg-example="{{ s.example }}" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/></svg><span class="cfg-example__text"></span></p>{% endif %}
                 {% if task %}{{ task.panel|raw }}{% endif %}
             </div>
         {% endif %}
@@ -171,16 +171,23 @@
 
             {% for t in topics %}
                 <section class="cfg-topic" id="{{ t.topic.value }}" data-cfg-topic="{{ t.topic.value }}" {{ not loop.first ? 'hidden' }}>
+                    <div class="cfg-eyebrow">Tema</div>
                     <h2 class="cfg-topic__title">{{ t.topic.label }}</h2>
                     <p class="cfg-topic__lead">{{ t.topic.description }}</p>
 
                     {% if t.stalled %}
-                        {{ csa.callout('Todas las tareas automáticas de este tema van atrasadas. Lo más probable es que el planificador (el cron del hosting o el tick horario) esté parado: revísalo antes de mirar tarea por tarea.', 'danger', 'exclamation-triangle') }}
+                        <div class="cfg-alert" role="alert">
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4M12 17.2v.1"/></svg>
+                            <div>
+                                <div class="cfg-alert__title">Las {{ t.tasks|length }} tareas automáticas de {{ t.topic.label }} van atrasadas</div>
+                                <p class="cfg-alert__body">Si fallan todas a la vez, suele ser el planificador de tareas: el cron del hosting o el tick horario. Revísalo antes de mirar tarea por tarea.</p>
+                            </div>
+                        </div>
                     {% endif %}
 
                     {% if t.modules is not empty %}
                         <div class="cfg-block">
-                            <h3 class="cfg-section">Módulo</h3>
+                            <div class="cfg-panel__head"><h3 class="cfg-panel__title">Módulo</h3></div>
                             <div class="cfg-list">
                                 {% for s in t.modules %}{{ _self.setting_row(s) }}{% endfor %}
                             </div>
@@ -189,7 +196,7 @@
 
                     {% if t.settings is not empty %}
                         <div class="cfg-block">
-                            <h3 class="cfg-section">Ajustes</h3>
+                            <div class="cfg-panel__head"><h3 class="cfg-panel__title">Ajustes</h3><span class="cfg-panel__sub">Se aplican al guardar</span></div>
                             <div class="cfg-list">
                                 {% for s in t.settings %}{{ _self.setting_row(s) }}{% endfor %}
                             </div>
@@ -197,8 +204,14 @@
                     {% endif %}
 
                     {% if t.tasks is not empty %}
+                        {% set late = t.tasks|filter(x => x.overdue)|length %}
                         <div class="cfg-block">
-                            <h3 class="cfg-section">Tareas automáticas <span>{{ t.tasks|length }}</span></h3>
+                            <div class="cfg-panel__head">
+                                <h3 class="cfg-panel__title">Tareas automáticas</h3>
+                                <span class="cfg-panel__sub">Se aplican al guardar</span>
+                                {% if late > 0 %}<span class="cfg-panel__meta">{{ late }} de {{ t.tasks|length }} atrasadas</span>{% endif %}
+                            </div>
+                            <div class="cfg-cols" aria-hidden="true"><span>Tarea</span><span>Estado · última vez</span><span>Activa</span></div>
                             <div class="cfg-list">
                                 {% for s in t.tasks %}
                                     {% set idsafe = s.name|replace({'.': '_'}) %}
@@ -232,6 +245,7 @@
                                                 {% for a in s.attached %}{{ _self.setting_row(a, { nested: true }) }}{% endfor %}
                                             </div>
                                         {% endif %}
+                                        <div class="cfg-run">
                                         <dl class="cfg-facts">
                                             <div><dt>Cadencia</dt><dd>{{ s.schedule }}</dd></div>
                                             <div><dt>Última ejecución</dt><dd>
@@ -265,6 +279,7 @@
                                                 <button type="button" class="cfg-link-btn"
                                                         onclick="document.getElementById('confirm-cron-resend-{{ idsafe }}').showModal()">Reenviar</button>
                                             {% endif %}
+                                        </div>
                                         </div>
                                     {% endset %}
                                     {{ _self.setting_row(s, { task: { id: idsafe, attention: s.needs_attention, own_settings: s.attached|length, meta: task_meta, warn: task_warn, panel: task_panel } }) }}
