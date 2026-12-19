@@ -60,12 +60,14 @@
         /* El móvil fuerza display: table-row en las filas (acc-keep), que le gana al [hidden]. */
         .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
         .acc-fold__count { font-size: 11px; font-weight: 500; color: var(--prl-ink-faint, #8d8773); }
-        /* Móvil: seis columnas no caben. La barra «Ejecutado» repite lo que dicen las cifras
-           (su porcentaje va en el title), así que se oculta, y si aun así no cabe la tabla desliza. */
+        /* Móvil: seis columnas no caben en 320px. Se quedan Partida, Previsto, Real y
+           Diferencia (lo que dice cómo vamos); la barra «Ejecutado» repite las cifras y
+           «Previsto al año» se ve en el detalle de cada partida. Las cabeceras se parten. */
         @media (max-width: 768px) {
-            #partidas { overflow-x: auto; }
-            #partidas .prl-table th:nth-child(5), #partidas .prl-table td:nth-child(5) { display: none; }
-            #partidas .prl-table th, #partidas .prl-table td { padding-left: 6px; padding-right: 6px; font-size: 12.5px; }
+            #partidas .prl-table th:nth-child(n+5), #partidas .prl-table td:nth-child(n+5) { display: none; }
+            #partidas .prl-table th, #partidas .prl-table td { padding-left: 6px; padding-right: 6px; font-size: 12px; white-space: normal; }
+            #partidas .prl-table th { letter-spacing: 0.04em; vertical-align: bottom; }
+            #partidas .prl-table td.acc-num { white-space: nowrap; }
         }
         .acc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 18px 0; }
     </style>
