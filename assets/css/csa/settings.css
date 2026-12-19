@@ -30,7 +30,7 @@
 .cfg-layout .cfg-panel__title { margin: 0; font-family: var(--csa-serif); font-size: 19px; font-weight: 400; letter-spacing: -0.01em; }
 .cfg-panel__sub { font-size: var(--csa-fs-sm); color: var(--csa-ink-soft); }
 .cfg-panel__meta { margin-left: auto; font-size: var(--csa-fs-sm); color: var(--csa-terracotta-text, #a04a26); }
-.cfg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 250px 58px 36px; column-gap: var(--csa-sp-4); padding: 8px 12px 8px 22px; background: var(--csa-bg); border-bottom: 1px solid var(--csa-rule); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--csa-ink-soft); }
+.cfg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 250px 58px 36px; column-gap: var(--csa-sp-4); padding: 8px 12px 8px 22px; background: #f8f8f6; border-bottom: 1px solid var(--csa-rule); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--csa-ink-soft); }
 .cfg-cols span:nth-child(2) { text-align: right; }
 .cfg-cols span:nth-child(3) { text-align: right; grid-column: 3 / 5; padding-right: 8px; }
 
@@ -91,7 +91,7 @@
 .cfg-num__input::-webkit-inner-spin-button, .cfg-num__input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .cfg-num__input { -moz-appearance: textfield; appearance: textfield; }
 .cfg-row__tag { margin-left: 6px; padding: 1px 8px; border-radius: var(--csa-radius-pill); background: var(--csa-surface-alt); font-size: var(--csa-fs-xs); color: var(--csa-ink-soft); white-space: nowrap; }
-.cfg-example { display: flex; gap: 9px; align-items: flex-start; max-width: 68ch; margin: 0; padding: 10px 13px; border: 1px solid var(--csa-rule-soft); border-radius: var(--csa-radius-sm); background: var(--csa-bg); font-size: var(--csa-fs-sm); line-height: 1.5; color: var(--csa-ink-soft); }
+.cfg-example { display: flex; gap: 9px; align-items: flex-start; max-width: 68ch; margin: 0; padding: 10px 13px; border: 1px solid var(--csa-rule-soft); border-radius: var(--csa-radius-sm); background: #f8f8f6; font-size: var(--csa-fs-sm); line-height: 1.5; color: var(--csa-ink-soft); }
 .cfg-example[hidden] { display: none; }
 .cfg-example > svg { flex-shrink: 0; margin-top: 2px; color: #2c6180; }
 .cfg-example strong { font-weight: 500; color: var(--csa-ink); }
@@ -150,5 +150,17 @@
 }
 
 /* Fila abierta: fondo y filete verde, como en el diseño. */
-.cfg-list > .cfg-row.is-open { background: var(--csa-bg); box-shadow: inset 3px 0 0 var(--csa-green); }
+.cfg-list > .cfg-row.is-open { background: #fdfdfc; box-shadow: inset 3px 0 0 var(--csa-green); }
 .cfg-list > .cfg-row { padding-top: 16px; padding-bottom: 16px; }
+
+/* Ajuste abierto: descripción y ejemplo bajo el nombre, en la columna del texto,
+   y los controles siguen a la derecha sin que el texto pase por debajo. */
+.cfg-row:not(.cfg-row--task):not(.cfg-row--wide) > .cfg-row__panel { grid-column: 1; }
+.cfg-row:not(.cfg-row--task) .cfg-row__full { max-width: none; }
+.cfg-row:not(.cfg-row--task) .cfg-example { max-width: none; }
+.cfg-row__control { align-self: start; padding-top: 2px; }
+.cfg-row--task .cfg-row__control { align-self: center; padding-top: 0; }
+.cfg-num .cfg-num__input { font-size: 15px; font-weight: 500; }
+.cfg-time .cfg-time__input { font-size: 15px; font-weight: 500; }
+.cfg-alert { background: #fdf1ea; }
+.cfg-alert__title { font-weight: 600; font-size: 14.5px; }
