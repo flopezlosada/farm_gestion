@@ -160,8 +160,8 @@ class NodeDeliveryDateTest extends TestCase
     /**
      * baselineDateFor es la fecha para CONTAR posiciones mensuales (semántica
      * pegajosa): una CANCELACIÓN conserva la fecha (la semana sigue ocupando
-     * su posición), mientras que un TRASLADO sí mueve la fecha (y con ella el
-     * mes que cuenta).
+     * su posición) y un TRASLADO tampoco la mueve: el mes que cuenta es el del
+     * día normal de reparto del nodo.
      */
     public function testBaselineDateForConservaLaFechaAnteCancelacion(): void
     {
@@ -180,7 +180,7 @@ class NodeDeliveryDateTest extends TestCase
         $this->assertNull($resolver->physicalDateFor($basket, $node), 'Pero físicamente no reparte.');
     }
 
-    public function testBaselineDateForAplicaLosTraslados(): void
+    public function testBaselineDateForIgnoraLosTraslados(): void
     {
         $node = $this->makeNode('Torremocha', 5, Node::CADENCE_WEEKLY);
         $basket = $this->makeBasket('2026-12-25');
@@ -193,7 +193,8 @@ class NodeDeliveryDateTest extends TestCase
 
         $baseline = $resolver->baselineDateFor($basket, $node);
         $this->assertNotNull($baseline);
-        $this->assertSame('2026-12-23', $baseline->format('Y-m-d'));
+        $this->assertSame('2026-12-25', $baseline->format('Y-m-d'));
+        $this->assertSame('2026-12-23', $resolver->physicalDateFor($basket, $node)->format('Y-m-d'));
     }
 
     public function testBaselineDateForRespetaLaCadenciaBiweekly(): void

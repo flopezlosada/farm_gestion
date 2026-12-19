@@ -66,14 +66,16 @@ class NodeDeliveryDate
     }
 
     /**
-     * Fecha BASE para CONTAR posiciones mensuales: como {@see physicalDateFor()}
-     * pero una CANCELACIÓN conserva la fecha en vez de anularla. Sirve a la
-     * semántica "pegajosa" del orden mensual ({@see MonthlyOperativeOrderResolver}):
-     * la semana cancelada sigue ocupando su posición en el mes (quien iba detrás
-     * no se renumera); solo quien tenía ESA semana hace fallback. Los traslados
-     * sí aplican (cambian fecha y, con ella, el mes que cuenta), y en nodos
-     * biweekly la alineación sigue siendo operativa (un cierre global desplaza
-     * la cadencia del nodo entero — esa semántica no cambia).
+     * Fecha BASE para CONTAR posiciones mensuales: el día NORMAL de reparto del
+     * nodo en ese ciclo (su día de la semana, sin aplicar traslados). El mes de
+     * una entrega es el de esta fecha, no el del día físico: un festivo que
+     * adelanta el reparto a otro mes (el viernes 1-ene que se entrega el 30-dic)
+     * sigue siendo del mes del día que le tocaba. Una CANCELACIÓN también
+     * conserva la fecha en vez de anularla: sirve a la semántica "pegajosa" del
+     * orden mensual ({@see MonthlyOperativeOrderResolver}), donde la semana
+     * cancelada sigue ocupando su posición y solo quien tenía ESA semana hace
+     * fallback. En nodos biweekly la alineación sigue siendo operativa (un
+     * cierre global desplaza la cadencia del nodo entero).
      *
      * @param Basket $basket Ciclo semanal global.
      * @param Node $node Nodo donde se entrega.
@@ -82,22 +84,9 @@ class NodeDeliveryDate
      */
     public function baselineDateFor(Basket $basket, Node $node): ?\DateTimeImmutable
     {
-        $physical = $this->naiveDate($basket, $node);
+        $normal = $this->naiveDate($basket, $node);
 
-        if (!$this->deliversOperativelyOn($physical, $node)) {
-            return null;
-        }
-
-        $exception = $this->exceptionRepository->findForBasketAndNode($basket, $node);
-        if ($exception === null || $exception->isCancelled()) {
-            return $physical;
-        }
-
-        $shifted = $exception->getShiftedDate();
-
-        return $shifted instanceof \DateTimeImmutable
-            ? $shifted
-            : \DateTimeImmutable::createFromInterface($shifted);
+        return $this->deliversOperativelyOn($normal, $node) ? $normal : null;
     }
 
     /**
