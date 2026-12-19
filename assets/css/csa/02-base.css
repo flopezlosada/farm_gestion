@@ -71,7 +71,7 @@ html {
   font-weight: 500;
   margin-bottom: var(--csa-sp-2);
 }
-.csa-page-header h1 { margin-bottom: var(--csa-sp-2); }
+.csa-page-header h1 { margin-bottom: var(--csa-sp-2); overflow-wrap: anywhere; }
 
 /* Marca de sección. Sólo aparece si la llamada al macro pide `icon`, así que
    las cabeceras de siempre no cambian ni un píxel: el wrapper __text se apila

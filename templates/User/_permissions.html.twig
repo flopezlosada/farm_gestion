@@ -35,6 +35,11 @@
 .csa-seg__input[value="read"]:checked + .csa-seg__btn { background: var(--csa-ochre); }
 .csa-seg__input[value="edit"]:checked + .csa-seg__btn { background: var(--csa-green); }
 .csa-seg__input:focus-visible + .csa-seg__btn { outline: 2px solid var(--csa-green); outline-offset: 1px; }
+/* Móvil: 300px fijos no caben en la tarjeta; el control ocupa todo el ancho de la fila. */
+@media (max-width: 560px) {
+    .perm-row .csa-seg { width: 100%; }
+    .csa-seg__btn { padding: 6px 4px; }
+}
 </style>
 
 <label class="csa-toggle">
