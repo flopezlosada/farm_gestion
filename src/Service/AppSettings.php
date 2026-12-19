@@ -1361,11 +1361,13 @@ class AppSettings
             'min' => 0,
             'max' => 14,
             'unit' => 'días',
+            'example' => 'days_before',
         ],
         self::DEADLINE_DAYS_BEFORE => [
             'group' => SettingsTopic::Delivery,
-            'label' => 'Antelación del cierre',
-            'help' => 'Cuántos días antes del reparto se cierra el plazo para que un socix pida un cambio puntual (saltar, cambiar de viernes o de nodo). 1 = el día anterior al reparto.',
+            'label' => 'Cierre del plazo de cambios',
+            'help' => 'Cuántos días antes del reparto, y a qué hora de ese día, se cierra el plazo para que un socix pida un cambio puntual (saltar, cambiar de viernes o de nodo). 1 = el día anterior al reparto. La administración siempre puede forzar un cambio fuera de plazo.',
+            'example' => 'deadline',
             'default' => 1,
             'min' => 0,
             'max' => 7,
@@ -1420,7 +1422,8 @@ class AppSettings
         self::DEADLINE_TIME => [
             'group' => SettingsTopic::Delivery,
             'label' => 'Hora del cierre',
-            'help' => 'A qué hora del día de cierre termina el plazo para pedir un cambio puntual. La administración siempre puede forzar un cambio fuera de plazo.',
+            'help' => 'A qué hora del día de cierre termina el plazo para pedir un cambio puntual.',
+            'merged_into' => self::DEADLINE_DAYS_BEFORE,
             'default' => '23:59',
         ],
         self::DELIVERY_SHEET_SEND_TIME => [

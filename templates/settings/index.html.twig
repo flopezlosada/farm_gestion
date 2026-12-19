@@ -13,6 +13,36 @@
 
 {% block title %}Configuración{% endblock %}
 
+{# Control de un ajuste según su tipo. Los de texto no llevan control aquí:
+ # pintan su campo a lo ancho bajo el nombre. #}
+{% macro control(s) %}
+        {% if s.type == 'time' %}
+            {% set parts = s.value|split(':') %}
+            <span class="cfg-time">
+                <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input" id="cfg-{{ s.name }}"
+                       name="settings[{{ s.name }}][h]" value="{{ parts[0] }}" aria-label="{{ s.label }}: hora">
+                <span aria-hidden="true">:</span>
+                <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input"
+                       name="settings[{{ s.name }}][m]" value="{{ parts[1] }}" aria-label="{{ s.label }}: minutos">
+            </span>
+        {% elseif s.type == 'int' %}
+            <span class="cfg-num">
+                <button type="button" class="cfg-step" data-cfg-step="-1" aria-label="Quitar uno a «{{ s.label }}»"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+                <input type="number" class="cfg-num__input" id="cfg-{{ s.name }}"
+                       name="settings[{{ s.name }}]" value="{{ s.value }}" aria-label="{{ s.label }}"
+                       min="{{ s.min }}" max="{{ s.max }}" step="1">
+                <button type="button" class="cfg-step" data-cfg-step="1" aria-label="Sumar uno a «{{ s.label }}»"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                {% if s.unit %}<span class="cfg-num__unit">{{ s.unit }}</span>{% endif %}
+            </span>
+        {% elseif s.type == 'bool' %}
+            <label class="csa-toggle">
+                <input type="checkbox" class="csa-toggle__input" id="cfg-{{ s.name }}" aria-label="{{ s.label }}"
+                       name="settings[{{ s.name }}]" value="1" {{ s.value ? 'checked' }}>
+                <span class="csa-toggle__track"><span class="csa-toggle__thumb"></span></span>
+            </label>
+        {% endif %}
+{% endmacro %}
+
 {# Un ajuste = una fila: nombre y descripción a la izquierda, control a la
  # derecha, y una flecha al final. TODAS las filas se despliegan igual (clic en
  # el texto o en la flecha): la descripción se recorta a una línea y, al abrir,
@@ -21,6 +51,7 @@
  # TEXTO llevan el campo a lo ancho bajo el nombre, para que quepan valores
  # largos (varios emails). #}
 {% macro setting_row(s, opts = {}) %}
+    {% import _self as parts %}
     {% set task = opts.task|default(null) %}
     {% set expandable = task or s.help %}
     <div class="cfg-row{{ opts.nested|default(false) ? ' cfg-row--nested' }}{{ task ? ' cfg-row--task csa-cron' }}{{ task and task.attention ? ' is-attention' }}{{ s.type == 'string' ? ' cfg-row--wide' }}" data-cfg-item
@@ -33,29 +64,8 @@
         </div>
         {% if task %}<div class="cfg-row__meta">{{ task.meta|raw }}</div>{% endif %}
         <div class="cfg-row__control">
-            {% if s.type == 'time' %}
-                {% set parts = s.value|split(':') %}
-                <span class="cfg-time">
-                    <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input" id="cfg-{{ s.name }}"
-                           name="settings[{{ s.name }}][h]" value="{{ parts[0] }}" aria-label="{{ s.label }}: hora">
-                    <span aria-hidden="true">:</span>
-                    <input type="text" inputmode="numeric" maxlength="2" class="cfg-time__input"
-                           name="settings[{{ s.name }}][m]" value="{{ parts[1] }}" aria-label="{{ s.label }}: minutos">
-                </span>
-            {% elseif s.type == 'int' %}
-                <span class="cfg-num">
-                    <input type="number" class="cfg-num__input" id="cfg-{{ s.name }}"
-                           name="settings[{{ s.name }}]" value="{{ s.value }}" aria-label="{{ s.label }}"
-                           min="{{ s.min }}" max="{{ s.max }}" step="1">
-                    {% if s.unit %}<span class="cfg-num__unit">{{ s.unit }}</span>{% endif %}
-                </span>
-            {% elseif s.type == 'bool' %}
-                <label class="csa-toggle">
-                    <input type="checkbox" class="csa-toggle__input" id="cfg-{{ s.name }}" aria-label="{{ s.label }}"
-                           name="settings[{{ s.name }}]" value="1" {{ s.value ? 'checked' }}>
-                    <span class="csa-toggle__track"><span class="csa-toggle__thumb"></span></span>
-                </label>
-            {% endif %}
+            {{ parts.control(s) }}
+            {% if s.companion|default(null) %}{{ parts.control(s.companion) }}{% endif %}
         </div>
         {% if expandable %}
             <button type="button" class="cfg-caret" aria-expanded="false" aria-label="Mostrar u ocultar los detalles de «{{ s.label }}»">
@@ -76,6 +86,9 @@
         {% if expandable %}
             <div class="cfg-row__panel">
                 {% if s.help %}<p class="cfg-row__full">{{ s.help }}</p>{% endif %}
+                {# Ejemplo con los valores actuales: lo recalcula el JavaScript
+                 # al tocar los campos. Sin JavaScript no sale. #}
+                {% if s.example|default(null) %}<p class="cfg-example" data-cfg-example="{{ s.example }}" hidden></p>{% endif %}
                 {% if task %}{{ task.panel|raw }}{% endif %}
             </div>
         {% endif %}
@@ -119,7 +132,7 @@
         .cfg-list > .cfg-row:first-child { border-top: 0; }
         .cfg-row__main { grid-area: main; min-width: 0; }
         .cfg-row__meta { grid-area: meta; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-2); min-width: 250px; }
-        .cfg-row__control { grid-area: control; display: flex; align-items: center; justify-content: flex-end; }
+        .cfg-row__control { grid-area: control; display: flex; align-items: center; justify-content: flex-end; gap: var(--csa-sp-4); }
         .cfg-caret { grid-area: caret; }
         .cfg-row__wide { grid-column: 1 / -1; margin-top: var(--csa-sp-3); }
         .cfg-row__wide .csa-input { width: 100%; }
@@ -146,6 +159,12 @@
         .cfg-num { display: inline-flex; align-items: center; gap: var(--csa-sp-2); }
         .cfg-num__input, .cfg-time__input { height: 36px; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); font: inherit; font-size: var(--csa-fs-base); font-variant-numeric: tabular-nums; color: var(--csa-ink); transition: border-color var(--csa-t-fast), box-shadow var(--csa-t-fast); }
         .cfg-num__input { width: 72px; padding: 0 10px; text-align: right; }
+        .cfg-step { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--csa-rule); border-radius: var(--csa-radius-md); background: var(--csa-surface); color: var(--csa-ink-soft); cursor: pointer; transition: background var(--csa-t-fast), color var(--csa-t-fast); }
+        .cfg-step:hover { background: var(--csa-surface-alt); color: var(--csa-ink); }
+        .cfg-step:focus-visible { outline: 2px solid var(--csa-green); outline-offset: 1px; }
+        .cfg-num__input::-webkit-inner-spin-button, .cfg-num__input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        .cfg-num__input { -moz-appearance: textfield; appearance: textfield; }
+        .cfg-example { max-width: 68ch; margin: 0; padding: var(--csa-sp-2) var(--csa-sp-3); border-radius: var(--csa-radius-md); background: var(--csa-surface-alt); font-size: var(--csa-fs-sm); color: var(--csa-ink); }
         .cfg-num__unit { min-width: 38px; color: var(--csa-ink-muted); font-size: var(--csa-fs-sm); }
         .cfg-time { display: inline-flex; align-items: center; gap: 4px; color: var(--csa-ink-muted); }
         .cfg-time__input { width: 44px; padding: 0; text-align: center; }
@@ -252,7 +271,7 @@
     {% set attention = topics|filter(t => t.attention > 0) %}
     {% set attention_total = attention|reduce((sum, t) => sum + t.attention, 0) %}
 
-    <div class="cfg-layout">
+    <div class="cfg-layout" data-delivery-day="{{ next_delivery|date('Y-m-d') }}">
         <div class="cfg-search-wrap">
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17"/></svg>
             <input type="search" class="cfg-search" placeholder="Buscar un ajuste en todos los temas…" aria-label="Buscar un ajuste" data-cfg-search>
@@ -625,12 +644,57 @@
             savebarText.textContent = n === 1 ? '1 cambio sin guardar' : n + ' cambios sin guardar';
             return n;
         }
+        // --- Botones −/+ y ejemplos ---------------------------------------
+        // Los botones mueven el valor dentro de min/max y avisan como si se
+        // hubiera escrito, para que el aviso de cambios y los ejemplos se enteren.
+        form.addEventListener('click', function (e) {
+            var btn = e.target.closest('[data-cfg-step]');
+            if (!btn) { return; }
+            var input = btn.parentNode.querySelector('.cfg-num__input');
+            var next = (parseInt(input.value, 10) || 0) + parseInt(btn.dataset.cfgStep, 10);
+            input.value = Math.min(parseInt(input.max, 10), Math.max(parseInt(input.min, 10), next));
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        var deliveryParts = document.querySelector('[data-delivery-day]').dataset.deliveryDay.split('-');
+        var deliveryDay = new Date(+deliveryParts[0], deliveryParts[1] - 1, +deliveryParts[2]);
+        function dayName(date) {
+            return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+        }
+        function daysBefore(days) {
+            return new Date(deliveryDay.getFullYear(), deliveryDay.getMonth(), deliveryDay.getDate() - days);
+        }
+        // Cada ejemplo lee sus campos de la fila a la que pertenece y escribe
+        // una frase con el próximo reparto como referencia.
+        var examples = {
+            days_before: function (row) {
+                var days = parseInt(row.querySelector('.cfg-num__input').value, 10);
+                if (isNaN(days)) { return ''; }
+                return 'Con este valor, para el reparto del ' + dayName(deliveryDay) + ' se envía el ' + dayName(daysBefore(days)) + '.';
+            },
+            deadline: function (row) {
+                var days = parseInt(row.querySelector('.cfg-num__input').value, 10);
+                var time = row.querySelectorAll('.cfg-time__input');
+                var hh = (time[0].value || '').padStart(2, '0'), mm = (time[1].value || '').padStart(2, '0');
+                if (isNaN(days)) { return ''; }
+                return 'Con estos valores, para el reparto del ' + dayName(deliveryDay) + ' el plazo cierra el ' + dayName(daysBefore(days)) + ' a las ' + hh + ':' + mm + '.';
+            }
+        };
+        function refreshExamples() {
+            document.querySelectorAll('[data-cfg-example]').forEach(function (el) {
+                var text = examples[el.dataset.cfgExample](el.closest('[data-cfg-item]'));
+                el.textContent = text;
+                el.hidden = text === '';
+            });
+        }
+        form.addEventListener('input', refreshExamples);
+        form.addEventListener('reset', function () { setTimeout(refreshExamples, 0); });
         form.addEventListener('input', refreshDirty);
         form.addEventListener('change', refreshDirty);
         form.addEventListener('reset', function () { setTimeout(refreshDirty, 0); });
         form.addEventListener('submit', function () { submitting = true; sessionStorage.removeItem(DRAFT_KEY); });
         restoreDraft();
         refreshDirty();
+        refreshExamples();
 
         // Salir con cambios sin guardar: un enlace o un botón de tarea abren
         // nuestro cuadro. La recarga no pregunta: el borrador de arriba

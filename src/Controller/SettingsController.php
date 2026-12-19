@@ -49,7 +49,20 @@ class SettingsController extends AbstractController
         return $this->render('settings/index.html.twig', [
             'topics' => $this->topics($settings),
             'cron_output' => $cronOutput,
+            'next_delivery' => self::nextDeliveryDay(new \DateTimeImmutable('today')),
         ]);
+    }
+
+    /**
+     * Próximo día de reparto —el viernes de cesta— para los ejemplos de la
+     * pantalla. Hoy mismo si ya es viernes. Es una referencia para ilustrar un
+     * ajuste, no la fecha de reparto de ningún nodo.
+     *
+     * @param \DateTimeImmutable $today Hoy, a las 00:00.
+     */
+    private static function nextDeliveryDay(\DateTimeImmutable $today): \DateTimeImmutable
+    {
+        return $today->format('N') === '5' ? $today : $today->modify('next friday');
     }
 
     /**
@@ -267,7 +280,31 @@ class SettingsController extends AbstractController
             }
         }
 
-        return $items;
+        return self::foldMergedSettings($items);
+    }
+
+    /**
+     * Junta con su ajuste principal los que se editan como una sola decisión
+     * (`merged_into`): «Hora del cierre» pasa a ser el `companion` de «Cierre
+     * del plazo de cambios» y deja de salir como fila propia. Siguen siendo dos
+     * campos distintos del formulario, así que se guardan igual que antes.
+     *
+     * @param list<array<string, mixed>> $items Ajustes ya resueltos.
+     * @return list<array<string, mixed>>
+     */
+    private static function foldMergedSettings(array $items): array
+    {
+        $companions = [];
+        foreach ($items as $item) {
+            if ($item['merged_into'] !== null) {
+                $companions[$item['merged_into']] = $item;
+            }
+        }
+
+        return array_values(array_map(
+            static fn (array $item): array => $item + ['companion' => $companions[$item['name']] ?? null],
+            array_filter($items, static fn (array $item): bool => $item['merged_into'] === null),
+        ));
     }
 
     /**
@@ -288,6 +325,8 @@ class SettingsController extends AbstractController
             'topic' => $definition['group'],
             'task' => $definition['task'] ?? null,
             'label' => $definition['label'],
+            'example' => $definition['example'] ?? null,
+            'merged_into' => $definition['merged_into'] ?? null,
             'help' => trim((string) preg_replace('/\s*\(app:[\w:-]+\)/', '', $definition['help'])),
             'value' => $value,
         ];

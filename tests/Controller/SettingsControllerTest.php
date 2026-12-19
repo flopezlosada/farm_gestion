@@ -69,6 +69,37 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
     }
 
     /**
+     * «Antelación» y «Hora» del cierre son una sola decisión: salen en UNA fila,
+     * con sus dos campos, y la hora no vuelve a salir como fila propia.
+     */
+    public function testElCierreDelPlazoSaleEnUnaSolaFilaConSusDosCampos(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $row = $crawler->filter('[data-cfg-item]')->reduce(
+            static fn (Crawler $item): bool => $item->filter('input[name="settings[delivery.deadline_days_before]"]')->count() === 1,
+        );
+        $this->assertCount(1, $row);
+        $this->assertCount(1, $row->filter('input[name="settings[delivery.deadline_time][h]"]'));
+        $this->assertCount(1, $row->filter('input[name="settings[delivery.deadline_time][m]"]'));
+        $this->assertCount(1, $row->filter('[data-cfg-example="deadline"]'), 'El ejemplo se recalcula con los dos valores.');
+        $this->assertStringContainsString('Cierre del plazo de cambios', $row->text());
+    }
+
+    /**
+     * Cada ajuste numérico trae sus botones −/+ accesibles por teclado.
+     */
+    public function testLosAjustesNumericosLlevanBotonesMasYMenos(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertCount(2 * count(AppSettings::INTEGERS), $crawler->filter('button[data-cfg-step]'));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $crawler->filter('[data-delivery-day]')->attr('data-delivery-day'));
+    }
+
+    /**
      * La pantalla se ordena por tema: el módulo, sus ajustes y sus tareas van
      * en la misma tarjeta, y el interruptor de email de una tarea va DENTRO
      * del bloque de esa tarea, no suelto en otra sección.

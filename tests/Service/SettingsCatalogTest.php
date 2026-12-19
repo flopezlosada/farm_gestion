@@ -78,4 +78,44 @@ class SettingsCatalogTest extends TestCase
             $this->assertMatchesRegularExpression('/^[a-z0-9-]+$/', $topic->value);
         }
     }
+
+    /**
+     * Un ajuste `merged_into` se pinta dentro de otro: el destino tiene que
+     * ser un ajuste numérico del MISMO tema. Si no, el campo desaparecería de
+     * la pantalla o saldría bajo un ajuste que no es el suyo.
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @dataProvider catalogEntries
+     */
+    public function testMergedSettingPointsToAnIntegerOfItsOwnTopic(string $name, array $definition): void
+    {
+        $target = $definition['merged_into'] ?? null;
+        if ($target === null) {
+            $this->addToAssertionCount(1);
+            return;
+        }
+
+        $this->assertArrayHasKey($target, AppSettings::INTEGERS, sprintf('«%s» se junta con «%s», que no es un ajuste numérico.', $name, $target));
+        $this->assertSame(AppSettings::INTEGERS[$target]['group'], $definition['group']);
+    }
+
+    /**
+     * El ejemplo de un ajuste lo calcula el JavaScript de la pantalla, que sólo
+     * conoce unas clases de ejemplo: una desconocida rompería el script entero.
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @dataProvider catalogEntries
+     */
+    public function testExampleIsOneTheScreenKnows(string $name, array $definition): void
+    {
+        $example = $definition['example'] ?? null;
+        if ($example === null) {
+            $this->addToAssertionCount(1);
+            return;
+        }
+
+        $this->assertContains($example, ['days_before', 'deadline'], sprintf('«%s» pide un ejemplo que la pantalla no sabe calcular.', $name));
+    }
 }
