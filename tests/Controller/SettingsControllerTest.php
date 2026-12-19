@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Entity\CronRun;
 use App\Entity\Setting;
 use App\Service\AppSettings;
+use App\Service\SettingsTopic;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -50,11 +51,111 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
                 sprintf('Falta el ajuste "%s" en la pantalla.', $name)
             );
         }
+        // Los de texto del form general: tres van dentro de su tarea, y si uno
+        // dejara de pintarse quedaría inaccesible sin que nada avisara.
+        foreach (AppSettings::STRINGS as $name => $definition) {
+            if ($definition['general'] ?? false) {
+                $this->assertCount(
+                    1,
+                    $crawler->filter(sprintf('input[name="settings[%1$s]"], textarea[name="settings[%1$s]"]', $name)),
+                    sprintf('Falta el ajuste de texto "%s" en la pantalla.', $name)
+                );
+            }
+        }
         // La hora se edita con dos campos (hora : minutos), uno por parte.
         foreach (array_keys(AppSettings::TIMES) as $name) {
             $this->assertCount(1, $crawler->filter(sprintf('input[name="settings[%s][h]"]', $name)));
             $this->assertCount(1, $crawler->filter(sprintf('input[name="settings[%s][m]"]', $name)));
         }
+    }
+
+    /**
+     * «Antelación» y «Hora» del cierre son una sola decisión: salen en UNA fila,
+     * con sus dos campos, y la hora no vuelve a salir como fila propia.
+     */
+    public function testElCierreDelPlazoSaleEnUnaSolaFilaConSusDosCampos(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $row = $crawler->filter('[data-cfg-item]')->reduce(
+            static fn (Crawler $item): bool => $item->filter('input[name="settings[delivery.deadline_days_before]"]')->count() === 1,
+        );
+        $this->assertCount(1, $row);
+        $this->assertCount(1, $row->filter('input[name="settings[delivery.deadline_time][h]"]'));
+        $this->assertCount(1, $row->filter('input[name="settings[delivery.deadline_time][m]"]'));
+        $this->assertCount(1, $row->filter('[data-cfg-example="deadline"]'), 'El ejemplo se recalcula con los dos valores.');
+        $this->assertStringContainsString('Cierre del plazo de cambios', $row->text());
+    }
+
+    /**
+     * Cada ajuste numérico trae sus botones −/+ accesibles por teclado.
+     */
+    public function testLosAjustesNumericosLlevanBotonesMasYMenos(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertCount(2 * count(AppSettings::INTEGERS), $crawler->filter('button[data-cfg-step]'));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $crawler->filter('[data-delivery-day]')->attr('data-delivery-day'));
+    }
+
+    /**
+     * La pantalla se ordena por tema: el módulo, sus ajustes y sus tareas van
+     * en la misma tarjeta, y el interruptor de email de una tarea va DENTRO
+     * del bloque de esa tarea, no suelto en otra sección.
+     */
+    public function testIndexGroupsSettingsByTopicWithEmailInsideItsTask(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertResponseIsSuccessful();
+        $topic = $crawler->filter('section#voluntariado');
+        $this->assertCount(1, $topic, 'Falta la tarjeta del tema Voluntariado.');
+        $this->assertCount(1, $topic->filter(sprintf('input[name="settings[%s]"]', AppSettings::FEATURE_VOLUNTEERING)));
+
+        $task = $this->taskBlock($crawler, AppSettings::CRON_VOLUNTEER_CALLS);
+        $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::EMAIL_VOLUNTEERING)));
+        $this->assertCount(1, $task->filter(sprintf('input[name="settings[%s]"]', AppSettings::VOLUNTEERING_ESCALATION_HOURS)));
+
+        // Cada tema tiene su enlace en el menú lateral, enlazado a su ancla.
+        $this->assertCount(1, $crawler->filter('.csa-sidebar a[href="/gestion/settings/#reparto"]'));
+    }
+
+    /**
+     * Una tarea que falló pide atención: el aviso de cabecera enlaza a su tema
+     * y, dentro, la tarea lleva fondo propio. El detalle va plegado como el
+     * de las demás: con 20 tareas a la vez, abrirlas todas hacía la pantalla
+     * inmanejable.
+     */
+    public function testFailedTaskIsFlaggedInHeaderMenuAndOpenDetail(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->clearRuns();
+        $this->seedRun(AppSettings::CRON_GENERATE_WEEKLY_DELIVERY, CronRun::STATUS_FAILED, '-1 hour');
+
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('.cfg-health a[href="#reparto"]'), 'El aviso de cabecera enlaza al tema de la tarea.');
+        // La tarea se señala en su sitio, con fondo propio.
+        $block = $this->taskBlock($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY);
+        $this->assertStringContainsString('is-attention', (string) $block->attr('class'));
+        $this->assertCount(0, $block->filter('details[open]'), 'El detalle va plegado de salida.');
+        $this->assertContains('Falló', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
+    }
+
+    /**
+     * La ayuda no enseña el nombre del comando: es un dato de programador.
+     */
+    public function testHelpHidesCommandNames(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $crawler = $client->request('GET', '/gestion/settings/');
+
+        $text = implode("\n", $crawler->filter('.cfg-topic')->each(static fn (Crawler $topic): string => $topic->text()));
+        $this->assertStringNotContainsString('(app:', $text);
     }
 
     /**
@@ -190,7 +291,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
     }
 
     /**
-     * La sección "Tareas programadas" expone, por cada cron, su formulario de
+     * Cada tarea automática expone su formulario de
      * ejecución manual (y el de previsualización en los que la ofrecen).
      */
     public function testCronSectionExposesRunForms(): void
@@ -245,10 +346,11 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
         $this->assertResponseIsSuccessful();
         $text = $crawler->text();
-        $this->assertStringContainsString('Hizo su trabajo', $text);
+        $this->assertStringContainsString('Hizo su trabajo', $text, 'El resultado de la última ejecución sale en el panel de la tarea.');
         $this->assertStringContainsString('Nada que hacer', $text, 'Corrió y no había nada que hacer: es sano, y distinto de estar apagada.');
+        $this->assertContains('Al día', $this->taskBadges($crawler, AppSettings::CRON_GENERATE_WEEKLY_DELIVERY));
         $this->assertStringContainsString('a mano', $text, 'Una ejecución manual no debe hacerse pasar por el reloj.');
-        $this->assertStringContainsString('los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
+        $this->assertStringContainsString('Los lunes a las 06:00', $text, 'La cadencia declarada se pinta junto a la tarea.');
 
         // Esta tarea tiene su interruptor ENCENDIDO y corrió: lo que la frenó fue
         // un ajuste de aguas abajo. Decir "Apagada" aquí contradecía al
@@ -315,7 +417,32 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
         $this->seedRun(AppSettings::CRON_PICKUP_REMINDER, CronRun::STATUS_DONE, '-5 days');
         $crawler = $client->request('GET', '/gestion/settings/');
 
-        $this->assertStringContainsString('Fuera de plazo', $crawler->text());
+        $badges = $this->taskBadges($crawler, AppSettings::CRON_PICKUP_REMINDER);
+        $this->assertContains('Atrasada · 5 días', $badges);
+        $this->assertNotContains('Al día', $badges, 'Atrasada y al día a la vez se contradicen.');
+    }
+
+    /**
+     * Si TODAS las tareas de un tema van atrasadas, el aviso del tema habla del
+     * planificador una sola vez; con una sola atrasada no hay aviso de tema.
+     */
+    public function testElTemaAvisaDelPlanificadorSoloSiTodasSusTareasVanAtrasadas(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->clearRuns();
+        $this->seedRun(AppSettings::CRON_PICKUP_REMINDER, CronRun::STATUS_DONE, '-5 days');
+        $crawler = $client->request('GET', '/gestion/settings/');
+        $this->assertCount(0, $crawler->filter('#reparto .cfg-alert'), 'Con una sola tarea atrasada no hay aviso de tema.');
+
+        foreach (array_keys(AppSettings::CRONS) as $task) {
+            if (AppSettings::BOOLEANS[$task]['group'] === SettingsTopic::Delivery) {
+                static::getContainer()->get(AppSettings::class)->setBool($task, true);
+                $this->seedRun($task, CronRun::STATUS_DONE, '-30 days');
+            }
+        }
+        $crawler = $client->request('GET', '/gestion/settings/');
+        $this->assertCount(1, $crawler->filter('#reparto .cfg-alert'));
+        $this->assertStringContainsString('planificador', $crawler->filter('#reparto .cfg-alert')->text());
     }
 
     /**
@@ -333,7 +460,7 @@ class SettingsControllerTest extends AbstractAuthenticatedTest
 
         $crawler = $client->request('GET', '/gestion/settings/');
 
-        $this->assertStringNotContainsString('Fuera de plazo', $crawler->text());
+        $this->assertStringNotContainsString('Atrasada', $crawler->text());
     }
 
     /**

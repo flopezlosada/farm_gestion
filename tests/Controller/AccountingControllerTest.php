@@ -304,7 +304,7 @@ class AccountingControllerTest extends AbstractAuthenticatedTest
 
         $this->assertResponseIsSuccessful();
         $heads = $crawler->filter('.csa-navgroup__head')->each(static fn ($n) => trim($n->text()));
-        $this->assertSame(['Día a día', 'Contabilidad', 'Administración'], array_slice($heads, 0, 3));
+        $this->assertSame(['Día a día', 'Contabilidad', 'Configuración'], array_slice($heads, 0, 3));
         $open = $crawler->filter('.csa-navgroup:not(.is-collapsed) .csa-navgroup__head')->each(static fn ($n) => trim($n->text()));
         $this->assertSame(['Contabilidad'], $open);
     }

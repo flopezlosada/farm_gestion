@@ -113,7 +113,7 @@ class CronTaskRegistry
 
         if (!$force && !$this->manifest->isEnabled($key)) {
             return sprintf(
-                'La tarea «%s» está desactivada en /gestion/settings. No se ejecuta.',
+                'La tarea «%s» está desactivada en Configuración. No se ejecuta.',
                 $this->label($key)
             );
         }
@@ -121,7 +121,7 @@ class CronTaskRegistry
         foreach ($meta['requires'] as $requiredKey) {
             if (!$this->manifest->isEnabled($requiredKey)) {
                 return sprintf(
-                    'El ajuste «%s» está desactivado en /gestion/settings. La tarea no entrega nada.',
+                    'El ajuste «%s» está desactivado en Configuración. La tarea no entrega nada.',
                     $this->label($requiredKey)
                 );
             }
