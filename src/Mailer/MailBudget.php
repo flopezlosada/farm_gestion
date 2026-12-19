@@ -13,7 +13,7 @@ use Psr\Log\LoggerInterface;
  * caben. Esta clase decide, para cada correo, si cabe ahora o tiene que esperar
  * en la cola ({@see \App\Service\Mail\MailQueue}).
  *
- * REGLAS, sobre lo ya enviado (o intentado) en los últimos 70 minutos:
+ * REGLAS, sobre lo ya enviado (o intentado) en los últimos 60 minutos:
  * - Automático (tarea programada): cabe mientras los automáticos no pasen de 100.
  * - Manual (una persona): cabe mientras el total no pase de 150. Los 50 de
  *   diferencia con el tope automático quedan reservados para ellas.
@@ -26,10 +26,10 @@ use Psr\Log\LoggerInterface;
  * LOS FALLOS TAMBIÉN GASTAN CUPO. Un envío que reventó puede haber llegado al
  * servidor y contarse allí; del lado de la seguridad, se cuenta como gastado.
  *
- * SI NO SE PUEDE CONTAR, SE DEJA PASAR. Un fallo al leer la bitácora (la columna
- * nueva aún no está en una base) no debe convertirse en correo que no sale: el
- * cupo es una protección, y perder un enlace de acceso es peor que arriesgar un
- * corte del servidor.
+ * SI NO SE PUEDE CONTAR, SÓLO PASA LO PUNTUAL. Un fallo al leer la bitácora (la
+ * columna nueva aún no está en una base) no puede abrir el grifo: lo masivo se
+ * aplaza, y lo puntual —un enlace de acceso— sale, porque perderlo es peor que
+ * arriesgar unos pocos correos de más.
  */
 class MailBudget
 {
@@ -43,13 +43,14 @@ class MailBudget
     public const HARD_LIMIT = 190;
 
     /**
-     * Minutos hacia atrás que se cuentan. La hora del servidor de correo no es
-     * conocida (por hora de reloj o deslizante) y sus relojes no tienen por qué
-     * coincidir con el nuestro: una ventana deslizante cubre cualquier hora de
-     * reloj, y los diez minutos de más absorben el desfase y los envíos que
-     * acaban de salir de la ventana justo en el borde.
+     * Minutos hacia atrás que se cuentan. Una ventana deslizante de 60 cubre
+     * cualquier hora de reloj, así que vale tanto si el servidor cuenta por hora
+     * de reloj como si cuenta con ventana. NO se ensancha para ganar margen: el
+     * margen ya está en los topes (150 y 190 frente a 200), y una ventana mayor
+     * que el tick horario deja pasar una hora de cada dos, porque lo que la cola
+     * soltó en el tick anterior seguiría contando en el siguiente.
      */
-    public const WINDOW_MINUTES = 70;
+    public const WINDOW_MINUTES = 60;
 
     /** Destinatarios de toda una operación para considerarla puntual. */
     public const PUNCTUAL_MAX_RECIPIENTS = 5;
@@ -72,9 +73,9 @@ class MailBudget
         try {
             $used = $this->logs->countSentEmailsSince(new \DateTimeImmutable(sprintf('-%d minutes', self::WINDOW_MINUTES)));
         } catch (\Throwable $e) {
-            $this->logger->error('No se pudo contar el correo de la última hora; se deja pasar: {error}', ['error' => $e->getMessage()]);
+            $this->logger->error('No se pudo contar el correo de la última hora; sólo pasa lo puntual: {error}', ['error' => $e->getMessage()]);
 
-            return true;
+            return $punctual;
         }
 
         return self::fits($origin, $recipients, $punctual, $used['total'], $used['automatic']);

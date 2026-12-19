@@ -88,21 +88,15 @@ class RecordingMailer implements MailerInterface
     }
 
     /**
-     * A quién iba: las direcciones del "To", y si no hubiera (un correo sólo
-     * con copia oculta), las del sobre. Una línea de bitácora por destinatario,
-     * porque la pregunta que se le hace al registro siempre es por una persona.
+     * A quién iba ({@see MailRecipients}). Una línea de bitácora por
+     * destinatario, porque la pregunta que se le hace al registro siempre es por
+     * una persona.
      *
      * @return list<string>
      */
     private function targetsOf(RawMessage $message, ?Envelope $envelope): array
     {
-        $addresses = $message instanceof Email ? $message->getTo() : [];
-
-        if ($addresses === [] && $envelope !== null) {
-            $addresses = $envelope->getRecipients();
-        }
-
-        $targets = array_map(static fn ($address) => $address->getAddress(), $addresses);
+        $targets = MailRecipients::of($message, $envelope);
 
         // Un mensaje sin destinatario legible sigue mereciendo su línea: si no,
         // un fallo de configuración que deja correos sin "To" se vería como que

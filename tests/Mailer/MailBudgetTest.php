@@ -59,17 +59,19 @@ class MailBudgetTest extends TestCase
     }
 
     /**
-     * Si no se puede contar (columna nueva aún sin aplicar en una base), el
-     * correo sale: el cupo es una protección y no una razón para perder avisos.
+     * Si no se puede contar (columna nueva aún sin aplicar en una base), no se
+     * abre el grifo: sólo pasa lo puntual, y lo masivo se aplaza.
      */
-    public function testSiNoSePuedeContarSeDejaPasar(): void
+    public function testSiNoSePuedeContarSoloPasaLoPuntual(): void
     {
         $logs = $this->createMock(NotificationLogRepository::class);
         $logs->method('countSentEmailsSince')->willThrowException(new \RuntimeException('Unknown column origin'));
 
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())->method('error');
+        $logger->expects($this->exactly(2))->method('error');
+        $budget = new MailBudget($logs, $logger);
 
-        $this->assertTrue((new MailBudget($logs, $logger))->allows(MailOrigin::Automatic, 50, false));
+        $this->assertTrue($budget->allows(MailOrigin::Manual, 1, true));
+        $this->assertFalse($budget->allows(MailOrigin::Automatic, 50, false));
     }
 }

@@ -71,12 +71,12 @@ class MailQueue
      *
      * @param int $limit Máximo de filas a traer.
      *
-     * @return list<array{id: int|string, origin: string, kind: string, recipients: int|string, payload: string}>
+     * @return list<array{id: int|string, queued_at: string, origin: string, kind: string, recipients: int|string, payload: string}>
      */
     public function pending(int $limit): array
     {
         return $this->connection()->fetchAllAssociative(
-            'SELECT id, origin, kind, recipients, payload FROM ' . self::TABLE
+            'SELECT id, queued_at, origin, kind, recipients, payload FROM ' . self::TABLE
             . ' WHERE attempts < :max ORDER BY (origin = :manual) DESC, id ASC LIMIT ' . max(1, $limit),
             ['max' => QueuedMail::MAX_ATTEMPTS, 'manual' => MailOrigin::Manual->value],
         );
@@ -89,6 +89,18 @@ class MailQueue
     {
         return (int) $this->connection()->fetchOne(
             'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE attempts < :max',
+            ['max' => QueuedMail::MAX_ATTEMPTS],
+        );
+    }
+
+    /**
+     * Cuántos correos se dieron por perdidos —agotaron sus intentos, caducaron o
+     * no se pudieron reconstruir— y se quedan en la tabla para revisarlos a mano.
+     */
+    public function countParked(): int
+    {
+        return (int) $this->connection()->fetchOne(
+            'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE attempts >= :max',
             ['max' => QueuedMail::MAX_ATTEMPTS],
         );
     }
@@ -145,6 +157,7 @@ class MailQueue
         );
     }
 
+    /** Conexión DBAL, pedida en cada uso: sigue viva aunque el EM se haya cerrado. */
     private function connection(): Connection
     {
         return $this->em->getConnection();

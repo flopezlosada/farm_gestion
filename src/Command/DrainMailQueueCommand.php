@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Entity\QueuedMail;
 use App\Service\Mail\MailQueue;
 use App\Service\Mail\MailQueueDrainer;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -53,8 +54,12 @@ class DrainMailQueueCommand extends AbstractCronCommand
             $result['waiting'],
         ));
 
+        if ($result['parked'] > 0) {
+            $io->warning(sprintf('%d correos se dieron por perdidos (intentos agotados, caducados o ilegibles): están en queued_mail con attempts >= %d y su motivo en last_error.', $result['parked'], QueuedMail::MAX_ATTEMPTS));
+        }
+
         return $result['sent'] + $result['failed'] > 0
-            ? $this->didWork(sprintf('%d entregados, %d fallidos, %d en espera', $result['sent'], $result['failed'], $result['waiting']))
+            ? $this->didWork(sprintf('%d entregados, %d fallidos, %d en espera, %d perdidos', $result['sent'], $result['failed'], $result['waiting'], $result['parked']))
             : $this->nothingToDo($result['waiting'] > 0 ? sprintf('%d en espera, sin cupo esta hora', $result['waiting']) : 'Cola vacía');
     }
 }

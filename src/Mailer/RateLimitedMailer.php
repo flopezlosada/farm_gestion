@@ -4,7 +4,6 @@ namespace App\Mailer;
 
 use App\Service\Mail\MailQueue;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Mime\Email;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\RawMessage;
@@ -26,9 +25,13 @@ use Symfony\Contracts\Service\ResetInterface;
  * operación es puntual. El contador se vacía solo entre peticiones
  * ({@see ResetInterface}).
  *
- * NO PIERDE CORREO. Si aplazar falla (la tabla de la cola aún no existe en una
- * base) el correo sale igualmente y se avisa en el log: el cupo es una
- * protección, no una razón para tragarse un aviso.
+ * SI APLAZAR FALLA, SÓLO SALE LO PUNTUAL. Un fallo de la cola (tabla sin crear,
+ * mensaje mayor que `max_allowed_packet`, plantilla que no renderiza) no puede
+ * convertirse en trescientos correos de golpe, que es justo lo que hay que
+ * evitar. Lo masivo propaga el error: la tarea queda como fallida a la vista y,
+ * como el aviso no se llegó a apuntar como enviado, se reintenta en la
+ * siguiente pasada. Lo puntual sale igualmente, porque un enlace de acceso
+ * perdido es peor que unos pocos correos de más.
  */
 class RateLimitedMailer implements MailerInterface, ResetInterface
 {
@@ -67,7 +70,12 @@ class RateLimitedMailer implements MailerInterface, ResetInterface
         try {
             $this->queue->enqueue($message, $envelope, $origin, $recipients);
         } catch (\Throwable $e) {
-            $this->logger->error('No se pudo aplazar el correo; se envía sin esperar: {error}', ['error' => $e->getMessage()]);
+            $this->logger->error('No se pudo aplazar el correo: {error}', ['error' => $e->getMessage()]);
+
+            if (!$punctual) {
+                throw $e;
+            }
+
             $this->inner->send($message, $envelope);
         }
     }
@@ -93,16 +101,11 @@ class RateLimitedMailer implements MailerInterface, ResetInterface
     }
 
     /**
-     * A cuántas personas va el mensaje: los destinatarios del sobre si lo hay y,
-     * si no, el "To" del mensaje. Como mínimo uno: un correo sin destinatario
-     * legible también gasta cupo.
+     * A cuántas personas va el mensaje ({@see MailRecipients}). Como mínimo una:
+     * un correo sin destinatario legible también gasta cupo.
      */
     private function recipientsOf(RawMessage $message, ?Envelope $envelope): int
     {
-        $count = $envelope !== null
-            ? \count($envelope->getRecipients())
-            : ($message instanceof Email ? \count($message->getTo()) : 0);
-
-        return max(1, $count);
+        return max(1, \count(MailRecipients::of($message, $envelope)));
     }
 }

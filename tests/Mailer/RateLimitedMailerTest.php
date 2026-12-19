@@ -84,8 +84,8 @@ class RateLimitedMailerTest extends TestCase
         $this->assertSame([false, true], $seen);
     }
 
-    /** Si aplazar falla (tabla sin crear), el correo sale igual: no se pierde. */
-    public function testSiFallaEncolarSaleIgualmente(): void
+    /** Si aplazar falla, lo puntual sale igualmente: perder un enlace de acceso es peor. */
+    public function testSiFallaEncolarLoPuntualSale(): void
     {
         $inner = $this->createMock(MailerInterface::class);
         $inner->expects($this->once())->method('send');
@@ -95,6 +95,24 @@ class RateLimitedMailerTest extends TestCase
         $budget->method('allows')->willReturn(false);
 
         $this->mailer($inner, $budget, $queue)->send($this->email('a@test.org'));
+    }
+
+    /**
+     * Si aplazar falla, lo masivo NO sale de golpe —sería el bloqueo que se
+     * quiere evitar—: el error se propaga y la tarea queda como fallida.
+     */
+    public function testSiFallaEncolarLoMasivoPropagaElError(): void
+    {
+        $inner = $this->createMock(MailerInterface::class);
+        $inner->expects($this->never())->method('send');
+        $queue = $this->createMock(MailQueue::class);
+        $queue->method('enqueue')->willThrowException(new \RuntimeException('Got a packet bigger than max_allowed_packet'));
+        $budget = $this->createMock(MailBudget::class);
+        $budget->method('allows')->willReturn(false);
+
+        $this->expectException(\RuntimeException::class);
+
+        $this->mailer($inner, $budget, $queue)->send($this->email('a@test.org', 'b@test.org', 'c@test.org', 'd@test.org', 'e@test.org', 'f@test.org'));
     }
 
     /** El camino de la cola entrega sin volver a preguntar por el cupo. */
