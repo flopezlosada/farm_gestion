@@ -59,7 +59,16 @@ function initSettings() {
     form.addEventListener('click', function (e) {
         var head = e.target.closest('.cfg-row__main, .cfg-row__meta, .cfg-caret');
         var row = head && head.closest('[data-cfg-expandable]');
-        if (row && row.contains(head) && head.parentNode === row) { setOpen(row, !row.classList.contains('is-open')); }
+        if (row && row.contains(head) && head.parentNode === row) { setOpen(row, !row.classList.contains('is-open')); return; }
+        // Abierta, cualquier punto muerto del panel la pliega: texto, huecos,
+        // franja de última ejecución. Se respetan los controles, los enlaces,
+        // los ajustes propios (tienen su propio pliegue) y una selección de texto.
+        var panel = e.target.closest('.cfg-row__panel');
+        var open = panel && panel.parentNode.matches('[data-cfg-expandable].is-open') ? panel.parentNode : null;
+        var selecting = window.getSelection && !window.getSelection().isCollapsed;
+        if (open && !selecting && !e.target.closest('a, button, input, select, textarea, label, .cfg-attached, .cfg-example')) {
+            setOpen(open, false);
+        }
     });
 
     // --- Buscador ----------------------------------------------------
