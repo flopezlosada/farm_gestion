@@ -2,6 +2,8 @@
 
 namespace App\Service\Cron;
 
+use App\Entity\CronRun;
+
 /**
  * Qué tarea programada está corriendo ahora mismo, si es que hay alguna.
  *
@@ -32,16 +34,20 @@ class CronRunContext
 
     private ?int $runId = null;
 
+    private ?string $trigger = null;
+
     /**
      * Declara que empieza a ejecutarse una tarea.
      *
      * @param string   $taskKey Clave en el manifiesto ("cron.pickup_reminder").
      * @param int|null $runId   Id de la fila de `cron_run`, si se pudo abrir.
+     * @param string   $trigger Quién la lanza, uno de los CronRun::TRIGGER_*.
      */
-    public function enter(string $taskKey, ?int $runId): void
+    public function enter(string $taskKey, ?int $runId, string $trigger = CronRun::TRIGGER_SCHEDULE): void
     {
         $this->taskKey = $taskKey;
         $this->runId = $runId;
+        $this->trigger = $trigger;
     }
 
     /**
@@ -53,12 +59,19 @@ class CronRunContext
     {
         $this->taskKey = null;
         $this->runId = null;
+        $this->trigger = null;
     }
 
     /** Clave de la tarea en curso, o null si esto no viene de una tarea. */
     public function taskKey(): ?string
     {
         return $this->taskKey;
+    }
+
+    /** Quién lanzó la tarea en curso (CronRun::TRIGGER_*), o null si no hay tarea. */
+    public function trigger(): ?string
+    {
+        return $this->trigger;
     }
 
     /** Id de la ejecución en curso, o null. */

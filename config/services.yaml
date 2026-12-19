@@ -155,6 +155,17 @@ services:
         arguments:
             $inner: '@.inner'
 
+    # Cupo horario del correo: el decorador MÁS EXTERNO, por fuera de la bitácora.
+    # Un correo aplazado no ha salido y no debe figurar como enviado hasta que
+    # salga de verdad (entonces pasa por RecordingMailer como cualquier otro).
+    # Prioridad más baja que la de la bitácora (-10): el último decorador
+    # procesado es el que queda por fuera, igual que se explica arriba.
+    App\Mailer\RateLimitedMailer:
+        decorates: mailer.mailer
+        decoration_priority: -20
+        arguments:
+            $inner: '@.inner'
+
     # Cliente HTTP del bot de Telegram, SIN logger. El http_client de Symfony
     # escribe la URL de cada petición en el canal http_client, y la API de bots
     # lleva el token DENTRO de la URL (/bot<token>/método): con el cliente común

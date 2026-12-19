@@ -155,6 +155,17 @@ class NotificationLog
      */
     private ?CronRun $cronRun = null;
 
+    /**
+     * Quién lo provocó: una tarea programada ('automatic') o una persona
+     * ('manual'), uno de los valores de {@see \App\Mailer\MailOrigin}. Es lo que
+     * permite repartir el cupo horario del servidor de correo entre los dos
+     * tipos de envío contando lo ya mandado. Las filas anteriores a esta columna
+     * quedan como manuales: caducan de la ventana de una hora enseguida.
+     *
+     * @ORM\Column(name="origin", type="string", length=10, options={"default": "manual"})
+     */
+    private string $origin = 'manual';
+
     public function __construct()
     {
         $this->sentAt = new \DateTimeImmutable();
@@ -285,6 +296,18 @@ class NotificationLog
     public function setCronRun(?CronRun $cronRun): self
     {
         $this->cronRun = $cronRun;
+
+        return $this;
+    }
+
+    public function getOrigin(): string
+    {
+        return $this->origin;
+    }
+
+    public function setOrigin(string $origin): self
+    {
+        $this->origin = $origin;
 
         return $this;
     }

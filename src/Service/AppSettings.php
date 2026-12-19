@@ -339,6 +339,9 @@ class AppSettings
     public const CRON_ADMIN_DELIVERY_SUMMARY = 'cron.admin_delivery_summary';
     public const CRON_PURGE_USAGE_HITS = 'cron.purge_usage_hits';
 
+    /** Tarea que entrega los correos aplazados por el cupo horario del servidor (app:drain-mail-queue). */
+    public const CRON_DRAIN_MAIL_QUEUE = 'cron.drain_mail_queue';
+
     /** Tarea que pone las fichas en pausa o activas según las fechas de sus pausas (app:sync-partner-pauses). */
     public const CRON_SYNC_PARTNER_PAUSES = 'cron.sync_partner_pauses';
 
@@ -722,6 +725,22 @@ class AppSettings
             'dry' => true,
             'schedule' => ['freq' => 'daily', 'hour' => 1],
             'max_delay_hours' => 36,
+            'requires' => [],
+            'depends_on' => [],
+        ],
+        // Por intervalo, justo por debajo de la hora: el tick llega cada 60
+        // minutos y un intervalo exacto de 60 saltaría una pasada entera
+        // cuando una llegara unos segundos antes de tiempo. `channels` vacío
+        // y sin `requires`: reparte lo que otras tareas ya decidieron enviar, y
+        // si el correo está apagado el interruptor general lo descarta.
+        self::CRON_DRAIN_MAIL_QUEUE => [
+            'command' => 'app:drain-mail-queue',
+            'channels' => [],
+            'needs_recipient' => false,
+            'confirm' => false,
+            'dry' => true,
+            'schedule' => ['freq' => 'interval', 'minutes' => 50],
+            'max_delay_hours' => 6,
             'requires' => [],
             'depends_on' => [],
         ],
@@ -1261,6 +1280,12 @@ class AppSettings
             'group' => 'Tareas programadas',
             'label' => 'Aplicar las pausas programadas',
             'help' => 'Cada madrugada pone en pausa a quien empieza una pausa ese día y reactiva a quien vuelve (app:sync-partner-pauses). El reparto y las cuotas ya respetan las fechas de la pausa aunque esté apagada; lo que se retrasa es el estado de la ficha y los filtros por estado.',
+            'default' => true,
+        ],
+        self::CRON_DRAIN_MAIL_QUEUE => [
+            'group' => 'Tareas programadas',
+            'label' => 'Entregar los correos aplazados',
+            'help' => 'El servidor de correo no admite más de 200 destinatarios por hora. Lo que no cabe en la hora se aplaza, y esta tarea lo entrega en cuanto hay cupo (app:drain-mail-queue). Apagada, los correos aplazados se quedan esperando y no llegan.',
             'default' => true,
         ],
         self::CRON_PURGE_USAGE_HITS => [

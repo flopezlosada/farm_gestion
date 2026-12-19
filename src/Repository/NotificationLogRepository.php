@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\NotificationLog;
 use App\Entity\Partner;
+use App\Mailer\MailOrigin;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -176,6 +177,33 @@ class NotificationLogRepository extends ServiceEntityRepository
             ->setParameter('before', $before)
             ->getQuery()
             ->execute();
+    }
+
+    /**
+     * Cuántos correos han salido desde un instante, en total y de los
+     * automáticos, en una sola consulta. Es la cuenta que reparte el cupo horario
+     * del servidor de salida ({@see \App\Mailer\MailBudget}). Cuenta filas, y hay
+     * una por destinatario: coincide con lo que el servidor cuenta.
+     *
+     * @param \DateTimeImmutable $since Inicio de la ventana.
+     *
+     * @return array{total: int, automatic: int}
+     */
+    public function countSentEmailsSince(\DateTimeImmutable $since): array
+    {
+        $row = $this->createQueryBuilder('l')
+            ->select('COUNT(l.id) AS total', "COALESCE(SUM(CASE WHEN l.origin = :automatic THEN 1 ELSE 0 END), 0) AS automatic")
+            ->where('l.channel = :channel')
+            ->andWhere('l.status = :status')
+            ->andWhere('l.sentAt >= :since')
+            ->setParameter('channel', NotificationLog::CHANNEL_EMAIL)
+            ->setParameter('status', NotificationLog::STATUS_SENT)
+            ->setParameter('since', $since)
+            ->setParameter('automatic', MailOrigin::Automatic->value)
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['total' => (int) $row['total'], 'automatic' => (int) $row['automatic']];
     }
 
     /**

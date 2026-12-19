@@ -4,6 +4,7 @@ namespace App\Service\Notification;
 
 use App\Entity\NotificationLog;
 use App\Entity\Partner;
+use App\Mailer\MailDeliveryContext;
 use App\Service\Cron\CronRunContext;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -35,6 +36,7 @@ class NotificationRecorder
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly CronRunContext $cronRun,
+        private readonly MailDeliveryContext $origin,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -104,6 +106,7 @@ class NotificationRecorder
                 'error' => $shaped->getError(),
                 'task_key' => $this->cronRun->taskKey(),
                 'cron_run_id' => $this->cronRun->runId(),
+                'origin' => $this->origin->current()->value,
             ]);
         } catch (\Throwable $e) {
             $this->logger->error('No se pudo registrar el aviso {kind} a {target}: {error}', [
