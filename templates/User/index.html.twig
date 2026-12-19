@@ -204,6 +204,30 @@ tr[data-blocked] .usr-person__avatar { filter: grayscale(0.6); opacity: 0.65; }
 
 /* fila de "sin resultados" del filtro client-side */
 .usr-empty td { text-align: center; padding: var(--csa-sp-6); color: var(--csa-ink-muted); font-style: italic; }
+
+/* ---------- móvil: cada cuenta es una tarjeta ----------
+ * Cuatro columnas no caben en 320px y la tabla se cortaba por la derecha. La
+ * persona ocupa la primera línea, el menú de acciones va a la esquina y roles y
+ * socix llevan su etiqueta. */
+@media (max-width: 768px) {
+    .usr .csa-table-wrap { overflow-x: visible; }
+    .usr .csa-table thead { display: none; }
+    .usr .csa-table, .usr .csa-table tbody { display: block; }
+    .usr .csa-table tbody tr { display: block; position: relative; padding: 12px 48px 12px 14px; border-bottom: 1px solid var(--csa-rule-soft); }
+    .usr .csa-table tbody tr[hidden] { display: none; }
+    .usr .csa-table tbody tr:hover td { background: transparent; }
+    .usr .csa-table tbody tr:last-child { border-bottom: 0; }
+    .usr .csa-table tbody td { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; border: 0; }
+    .usr .csa-table tbody td[data-label]::before {
+        content: attr(data-label); flex: 0 0 56px;
+        font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+        color: var(--csa-ink-muted); font-weight: 600;
+    }
+    .usr .csa-table tbody td:first-child { display: block; padding: 0 0 6px; }
+    .usr .csa-table tbody td.usr-actions { position: absolute; top: 10px; right: 8px; display: block; padding: 0; }
+    .usr-person__meta { max-width: none; overflow-wrap: anywhere; white-space: normal; }
+    .usr-empty td, .usr .csa-table tbody tr.usr-empty td { display: block; }
+}
 </style>
 {% endblock %}
 
@@ -379,7 +403,7 @@ tr[data-blocked] .usr-person__avatar { filter: grayscale(0.6); opacity: 0.65; }
                                 </div>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Roles">
                             {% if assigned_roles is empty %}
                                 <span class="csa-muted">— sin roles —</span>
                             {% else %}
@@ -391,7 +415,7 @@ tr[data-blocked] .usr-person__avatar { filter: grayscale(0.6); opacity: 0.65; }
                                 </div>
                             {% endif %}
                         </td>
-                        <td>
+                        <td data-label="Socix">
                             {% if user.partner %}
                                 <a class="usr-linked" href="{{ path('partner_show', { id: user.partner.id }) }}" title="Ver ficha de socix">
                                     <i class="fa fa-user-o" aria-hidden="true"></i>
