@@ -470,6 +470,9 @@ class Absence
      *    ya disfrutados. Devuelve {@see Absence::CANCEL_TOO_LATE}.
      *  - Si aún no ha empezado (inicio > hoy), se cancela entera (estado
      *    CANCELLED). Devuelve {@see Absence::CANCEL_FULL}.
+     *  - Si sigue solicitada (nadie la ha aprobado), no hay días concedidos que
+     *    conservar: se cancela entera aunque haya empezado o termine hoy.
+     *    Devuelve {@see Absence::CANCEL_FULL}.
      *  - Si está en curso (inicio ≤ hoy ≤ fin, o una baja abierta que ya
      *    empezó), se TRUNCA a hoy: se conservan
      *    los días disfrutados hasta hoy incluido y se libera el resto. Devuelve
@@ -494,7 +497,7 @@ class Absence
             return self::CANCEL_TOO_LATE;
         }
 
-        if ($this->startDate !== null && $this->startDate > $today) {
+        if ($this->status === self::STATUS_REQUESTED || $this->startDate > $today) {
             $this->status = self::STATUS_CANCELLED;
 
             return self::CANCEL_FULL;
