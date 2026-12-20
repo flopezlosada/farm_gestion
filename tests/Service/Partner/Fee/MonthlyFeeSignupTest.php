@@ -42,14 +42,17 @@ class MonthlyFeeSignupTest extends KernelTestCase
         }
         $late = $this->partner('ZZTEST Tardía', '2093-01-31');
         $early = $this->partner('ZZTEST Temprana', '2093-01-20');
+        $middle = $this->partner('ZZTEST Mitad', '2093-01-26');
         $calculator = static::getContainer()->get(MonthlyFeeCalculator::class);
 
         $january = $calculator->forMonth(new \DateTimeImmutable('2093-01-01'));
         $this->assertNull($january->forPartner($late), 'En enero no tiene ningún reparto: no paga nada.');
+        $this->assertNull($january->forPartner($middle), 'Empieza después del primer reparto de enero: paga desde febrero.');
         $this->assertSame([FeeConcept::MembershipSignup], $this->concepts($january->forPartner($early)->getCharges()));
 
         $february = $calculator->forMonth(new \DateTimeImmutable('2093-02-01'));
         $this->assertSame([FeeConcept::MembershipSignup], $this->concepts($february->forPartner($late)->getCharges()), 'Su primer reparto es en febrero: ahí va la inscripción.');
+        $this->assertSame([FeeConcept::MembershipSignup], $this->concepts($february->forPartner($middle)->getCharges()), 'Su primer mes de pago es febrero.');
         $this->assertSame([], $this->concepts($february->forPartner($early)->getCharges()), 'La pagó en enero.');
     }
 
