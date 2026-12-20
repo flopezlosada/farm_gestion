@@ -16,8 +16,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * El alta a mitad de una quincenal o una mensual, contra db_test y con el patrón de
- * reparto de verdad (turno A/B y orden mensual): la quincenal paga medio mes si su turno
- * ya tuvo una cesta antes, la mensual entera si su cesta cae después del alta. Las
+ * reparto de verdad (turno A/B y orden mensual): paga las cestas que recibe desde el alta,
+ * cada una a su parte del mes. Las
  * pruebas unitarias del cálculo dan las cestas hechas; ésta comprueba que salen del reparto.
  *
  * Marzo de 2094, que nadie más usa (db_test no deshace entre tests): viernes 5, 12, 19
@@ -53,19 +53,19 @@ class MonthlyFeeLateStartTest extends KernelTestCase
 
         $march = static::getContainer()->get(MonthlyFeeCalculator::class)->forMonth(new \DateTimeImmutable('2094-03-01'));
 
-        $this->assertSame([1, 2, true], $this->counts($march->forPartner($biweekly)->getLines()[0]), 'Su turno tuvo el 5, antes de empezar: medio mes.');
-        $this->assertSame([4, 4, false], $this->counts($march->forPartner($monthly)->getLines()[0]), 'Su mensual cae el 19: entera.');
+        $this->assertSame([1, 2], $this->counts($march->forPartner($biweekly)->getLines()[0]), 'Su turno tuvo el 5, antes de empezar: una cesta de dos.');
+        $this->assertSame([1, 1], $this->counts($march->forPartner($monthly)->getLines()[0]), 'Su mensual cae el 19: entera.');
 
         $missed = $march->forPartner($missed);
-        $this->assertSame([0, 1, false], $this->counts($missed->getLines()[0]), 'Su mensual es la del día 5, antes de empezar: este mes no recibe nada.');
+        $this->assertSame([0, 1], $this->counts($missed->getLines()[0]), 'Su mensual es la del día 5, antes de empezar: este mes no recibe nada.');
         $this->assertSame(0, $missed->getBasketsCents());
         $this->assertSame([FeeConcept::MembershipSignup], array_map(static fn (FeeCharge $c): FeeConcept => $c->concept, $missed->getCharges()), 'Pero es su primer mes: paga la inscripción.');
     }
 
-    /** @return array{int, int, bool} Partes del mes que paga, entre cuántas y si es medio mes. */
+    /** @return array{int, int} Cestas que paga y entre cuántas se reparte la cuota del mes. */
     private function counts(FeeLine $line): array
     {
-        return [$line->weeks, $line->monthWeeks, $line->halfMonth];
+        return [$line->weeks, $line->monthWeeks];
     }
 
     private function partner(string $name, int $basketShare, string $start, ?string $deliveryGroup = null, ?int $dayMonthOrder = null): Partner
