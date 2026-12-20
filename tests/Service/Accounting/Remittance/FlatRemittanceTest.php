@@ -80,6 +80,18 @@ class FlatRemittanceTest extends TestCase
         $this->assertCount(3, (new FlatRemittance())->households([$pareja, $ana, $bea, $carla]));
     }
 
+    /** Si quien encabeza el hogar está de baja, el hogar no entra aunque haya quien siga activo. */
+    public function testUnHogarCuyaCabezaEstaDeBajaNoSale(): void
+    {
+        $cabeza = self::partner('Cabeza', 'CUOTA MENSUAL 300');
+        $cabeza->setStatus(Partner::STATUS_BAJA);
+        $hijo = self::partner('Hijo', 'CUOTA MENSUAL 301')->setParent($cabeza);
+
+        $remittance = (new FlatRemittance())->build(Remittance::KIND_MEMBERSHIP, new \DateTimeImmutable('2026-12-01'), 'x', '25.00', [$hijo], null);
+
+        $this->assertCount(0, $remittance->getLines());
+    }
+
     /**
      * La referencia del adeudo lleva el mes y una marca del tipo: el mismo mandato
      * cobra ese mes la cesta con «… 202611», y dos adeudos iguales confunden al banco.

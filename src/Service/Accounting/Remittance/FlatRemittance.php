@@ -28,13 +28,16 @@ class FlatRemittance
      * Los hogares de una base: quien encabeza la familia de cada persona, una vez cada
      * uno. Es a quien se le pasa el recibo, igual que en las cuotas de cesta.
      *
-     * @param list<Partner> $payers La base ya resuelta; puede traer a varias personas del mismo hogar.
+     * @param list<Partner> $payers La base ya resuelta; puede traer a varias personas del mismo hogar. Si quien lo encabeza está de baja, el hogar no sale: no hay a quién pasarle el recibo.
      *
      * @return list<Partner>
      */
     public function households(array $payers): array
     {
-        $heads = array_map(static fn (Partner $p): Partner => $p->getFamilyHead(), $payers);
+        $heads = array_filter(
+            array_map(static fn (Partner $p): Partner => $p->getFamilyHead(), $payers),
+            static fn (Partner $head): bool => $head->getStatus() !== Partner::STATUS_BAJA,
+        );
 
         return array_values(array_combine(array_map(spl_object_id(...), $heads), $heads));
     }

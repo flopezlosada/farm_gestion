@@ -110,7 +110,7 @@ final class FeeStatement
     /**
      * Si no se le cobra nada porque todas sus cestas son de trabajador, gratis, y no
      * tiene ajustes ni cuotas de socix que sumen. No es un recibo que falle: es que no
-     * hay recibo. Un hogar con todas sus cestas así no paga inscripción ni mantenimiento
+     * hay recibo. Un hogar con todas sus cestas así no paga inscripción
      * ({@see MonthlyFeeCalculator::compute()}); si las tiene es porque el hogar paga
      * otra cesta, y entonces sí hay recibo.
      */
