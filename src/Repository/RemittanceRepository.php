@@ -132,6 +132,23 @@ class RemittanceRepository extends ServiceEntityRepository
         return $this->count(['kind' => $kind, 'period' => Remittance::firstOfMonth($period)]) > 0;
     }
 
+    /**
+     * El siguiente número de orden para una remesa del grupo de consumo de ese mes: uno
+     * más que la mayor que ya hay (la primera es la 1). No rellena huecos: una tirada
+     * no cede su número, para que la referencia de sus recibos no se repita.
+     */
+    public function nextConsumerGroupSequence(\DateTimeInterface $period): int
+    {
+        $highest = $this->createQueryBuilder('r')
+            ->select('MAX(r.sequence)')
+            ->andWhere('r.kind = :kind')->setParameter('kind', Remittance::KIND_CONSUMER_GROUP)
+            ->andWhere('r.period = :period')->setParameter('period', Remittance::firstOfMonth($period))
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return max(1, (int) $highest + 1);
+    }
+
     /** Prefijo de los mandatos nuevos cuando no hay otro del que partir. */
     public const DEFAULT_MANDATE_PREFIX = 'CUOTA MENSUAL';
 

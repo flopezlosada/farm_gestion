@@ -85,4 +85,25 @@ class RemittanceFromConsumerGroupTest extends TestCase
         $this->assertSame(Remittance::KIND_CONSUMER_GROUP, $remittance->getKind());
         $this->assertCount(0, $remittance->getLines());
     }
+
+    public function testQuienLaPreparaLePoneElNombreYLasSiguientesDelMesNoRepitenReferencia(): void
+    {
+        $ana = self::partner('Ana', 'CUOTA MENSUAL 200');
+        $first = (new RemittanceFromConsumerGroup())->build(new \DateTimeImmutable('2026-12-15'), [self::order($ana, '2.50', '4')], null, '  Camisetas y limpieza  ', 1);
+        $second = (new RemittanceFromConsumerGroup())->build(new \DateTimeImmutable('2026-12-15'), [self::order($ana, '2.50', '4')], null, null, 2);
+
+        $this->assertSame('Camisetas y limpieza', $first->getLabel());
+        $this->assertSame(1, $first->getSequence());
+        $this->assertSame('GC 202612 CUOTA MENSUAL 200', $first->getLines()->first()->getDebitReference());
+        $this->assertSame('Grupo de consumo DICIEMBRE 2026', $second->getLabel(), 'Sin nombre, el de siempre.');
+        $this->assertSame(2, $second->getSequence());
+        $this->assertSame('GC 202612-2 CUOTA MENSUAL 200', $second->getLines()->first()->getDebitReference(), 'Otra remesa del mes: otra referencia.');
+    }
+
+    public function testSoloElGrupoDeConsumoLlevaNumeroDeOrden(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Remittance(Remittance::KIND_BASKET, new \DateTimeImmutable('2026-12-01'), 'x', Remittance::SOURCE_APP, null, 2);
+    }
 }

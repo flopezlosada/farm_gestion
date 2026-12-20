@@ -23,10 +23,12 @@ use Gedmo\Mapping\Annotation as Gedmo;
  * están en el Excel (los mandatos, quién paga por quién), así que las cestas sólo
  * sirven para AVISAR de que un importe no casa, nunca para calcularlo.
  *
- * Una por tipo y mes: dos remesas de cuotas del mismo mes serían cobrar dos veces.
+ * Una por tipo y mes: dos remesas de cuotas del mismo mes serían cobrar dos veces. La
+ * excepción es el grupo de consumo, que se cobra por pedido y admite varias en el mes:
+ * el número de orden ({@see $sequence}) las distingue; el resto de tipos lo llevan a 0.
  *
  * @ORM\Table(name="remittance", uniqueConstraints={
- *     @ORM\UniqueConstraint(name="uniq_remittance_kind_period", columns={"kind", "period"})
+ *     @ORM\UniqueConstraint(name="uniq_remittance_kind_period_sequence", columns={"kind", "period", "sequence_no"})
  * })
  * @ORM\Entity(repositoryClass="App\Repository\RemittanceRepository")
  */
@@ -45,8 +47,9 @@ class Remittance
     public const KIND_OTHER = 'other';
 
     /**
-     * Los pedidos del grupo de consumo de un mes: un recibo por socia con la suma de
-     * lo que se le entrega ese mes. Sólo existe con el grupo de consumo encendido.
+     * Los pedidos del grupo de consumo que elige quien la prepara (uno, varios o todos):
+     * un recibo por socia con la suma de lo que debe de esos pedidos. Puede haber varias
+     * en un mes. Sólo existe con el grupo de consumo encendido.
      */
     public const KIND_CONSUMER_GROUP = 'consumer_group';
 
@@ -78,6 +81,14 @@ class Remittance
      * @ORM\Column(type="date_immutable")
      */
     private \DateTimeImmutable $period;
+
+    /**
+     * Qué número de orden tiene entre las del mismo tipo y mes: 0 en todos los tipos
+     * salvo en el grupo de consumo, que puede tener varias y las cuenta desde 1.
+     *
+     * @ORM\Column(name="sequence_no", type="smallint", options={"default": 0})
+     */
+    private int $sequence = 0;
 
     /**
      * Cómo se llama: «Recibos AGOSTO 2026», «1ª Cuota SEMESTRAL 2025». Es el nombre
@@ -149,9 +160,14 @@ class Remittance
      * @param string                 $kind   Uno de los KIND_*.
      * @param \DateTimeInterface     $period Cualquier día del mes que se cobra.
      * @param string                 $source SOURCE_IMPORT o SOURCE_APP.
+     * @param int                    $sequence Número de orden entre las del mismo tipo y mes; sólo el grupo de consumo lo pasa de 0.
      */
-    public function __construct(string $kind, \DateTimeInterface $period, string $label, string $source, ?User $createdBy)
+    public function __construct(string $kind, \DateTimeInterface $period, string $label, string $source, ?User $createdBy, int $sequence = 0)
     {
+        if ($sequence < 0 || ($sequence > 0 && $kind !== self::KIND_CONSUMER_GROUP)) {
+            throw new \InvalidArgumentException('Sólo las remesas del grupo de consumo llevan número de orden.');
+        }
+        $this->sequence = $sequence;
         if (!isset(self::KIND_LABELS[$kind])) {
             throw new \InvalidArgumentException(sprintf('Tipo de remesa desconocido: "%s".', $kind));
         }
@@ -336,6 +352,12 @@ class Remittance
     }
 
     /** Si es la de los pedidos del grupo de consumo. */
+    /** El número de orden entre las del mismo tipo y mes: 0, salvo en el grupo de consumo. */
+    public function getSequence(): int
+    {
+        return $this->sequence;
+    }
+
     public function isConsumerGroup(): bool
     {
         return $this->kind === self::KIND_CONSUMER_GROUP;

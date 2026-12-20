@@ -9,6 +9,7 @@ use App\Entity\Partner;
 use App\Entity\PartnerPaymentMethod;
 use App\Entity\Remittance;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -135,25 +136,56 @@ class ConsumerGroupOrderRepository extends ServiceEntityRepository
     }
 
     /**
-     * Lo que va en la remesa del grupo de consumo de un mes: los pedidos de rondas
-     * confirmadas (no canceladas) que se entregan ese mes O ANTES, sin pagar, que no
-     * van ya en otro recibo y de socias a las que se puede pasar recibo. Con líneas,
-     * para sacar el importe sin una consulta por pedido.
+     * Lo que se puede cobrar por recibo de unas rondas (pedidos del grupo): los pedidos de
+     * rondas confirmadas (no canceladas), sin pagar, que no van ya en otro recibo y de
+     * socias a las que se puede pasar recibo. Con líneas, para sacar el importe sin una
+     * consulta por pedido. Sólo de esas rondas: cada remesa cobra lo que se le elige.
      *
-     * «O antes» porque un pedido que no entró en la remesa de su mes (se apuntó
-     * después de preparar el borrador, o se tiró su recibo) ya se ha entregado contando
-     * con el recibo: si sólo se mirase su mes, no se le cobraría nunca.
-     *
-     * @param \DateTimeInterface $month cualquier día del mes
+     * @param list<int> $roundIds
      *
      * @return ConsumerGroupOrder[] ordenados por socia y fecha de entrega
      */
-    public function findToChargeByReceiptIn(\DateTimeInterface $month): array
+    public function findToChargeByReceiptInRounds(array $roundIds): array
     {
-        $first = Remittance::firstOfMonth($month);
+        if ($roundIds === []) {
+            return [];
+        }
 
-        return $this->createQueryBuilder('o')
+        return $this->chargeableByReceipt()
             ->addSelect('r', 'l', 'p')
+            ->andWhere('r.id IN (:rounds)')->setParameter('rounds', $roundIds)
+            ->orderBy('p.id', 'ASC')
+            ->addOrderBy('r.deliveryDate', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Las rondas que tienen algo que cobrar por recibo, con cuántos pedidos: las que se pueden elegir al preparar una remesa. Las más recientes primero.
+     *
+     * @return list<array{round: ConsumerGroupRound, orders: int}>
+     */
+    public function findRoundsToChargeByReceipt(): array
+    {
+        $rows = $this->chargeableByReceipt()
+            ->select('r', 'COUNT(DISTINCT o.id) AS orders')
+            ->groupBy('r.id')
+            ->orderBy('r.deliveryDate', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return array_map(static fn (array $row): array => ['round' => $row[0], 'orders' => (int) $row['orders']], $rows);
+    }
+
+    /**
+     * La base de lo que se cobra por recibo: pedidos de rondas confirmadas y no canceladas,
+     * sin pagar, fuera de otro recibo y de socias con recibo posible. Con alias `o`, `r`,
+     * `l` y `p`.
+     */
+    private function chargeableByReceipt(): QueryBuilder
+    {
+        return $this->createQueryBuilder('o')
             ->innerJoin('o.round', 'r')
             ->innerJoin('o.partner', 'p')
             ->leftJoin('o.lines', 'l')
@@ -162,13 +194,7 @@ class ConsumerGroupOrderRepository extends ServiceEntityRepository
             ->andWhere('o.paidVia IS NULL')
             ->andWhere('o.remittanceLine IS NULL')
             ->andWhere(self::RECEIPT_CHARGEABLE)
-            ->andWhere('r.deliveryDate <= :to')
-            ->setParameter('cancelled', ConsumerGroupRound::STATUS_CANCELLED)
-            ->setParameter('to', $first->modify('last day of this month')->format('Y-m-d'))
-            ->orderBy('p.id', 'ASC')
-            ->addOrderBy('r.deliveryDate', 'ASC')
-            ->getQuery()
-            ->getResult();
+            ->setParameter('cancelled', ConsumerGroupRound::STATUS_CANCELLED);
     }
 
     /**
