@@ -191,8 +191,9 @@ class MonthlyFeeCalculator
 
         // Las cuotas de socix, una vez por hogar, en el recibo de su primera cesta del mes.
         // Un hogar cuyas cestas del mes son todas de trabajador, gratis, no las paga.
+        // Tampoco las paga quien su ficha dice que no paga.
         foreach ($households as [$household, $statement, $paying]) {
-            if (!$paying) {
+            if (!$paying || $statement->isNotCharged()) {
                 continue;
             }
             foreach (self::membershipConcepts($month, \in_array($household->getId(), $newHouseholds, true)) as $concept) {

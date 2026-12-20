@@ -91,7 +91,11 @@
         {# Lo que paga este mes, calculado: tarifa de sus cestas + cuotas de socix + ajustes. #}
         {% if fee_statement %}
             <div class="fee-month">
-                {% if fee_statement.payer == partner %}
+                {% if fee_statement.payer == partner and fee_statement.notCharged %}
+                    <span class="fee-month__label">{{ this_month|format_date(pattern: 'MMMM', locale: 'es')|capitalize }}</span>
+                    <span class="fee-month__total">No paga</span>
+                    <span class="fee-month__detail">{{ partner.paymentNote }}</span>
+                {% elseif fee_statement.payer == partner %}
                     <span class="fee-month__label">{{ this_month|format_date(pattern: 'MMMM', locale: 'es')|capitalize }}</span>
                     <span class="fee-month__total">{{ fmt.money(fee_statement.total) }}</span>
                     <span class="fee-month__detail">

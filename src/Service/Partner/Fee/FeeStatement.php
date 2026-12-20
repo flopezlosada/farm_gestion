@@ -123,6 +123,15 @@ final class FeeStatement
     }
 
     /**
+     * Si la ficha de quien paga dice que no paga (convenio, hace el reparto…): lo que
+     * suma es lo que costaría, no algo que se le cobre, y no lleva cuotas de socix.
+     */
+    public function isNotCharged(): bool
+    {
+        return $this->payer->getPaymentMethod() === PartnerPaymentMethod::NotCharged;
+    }
+
+    /**
      * Los conceptos sin precio que tiene alguna de sus cestas o de sus cuotas de socix.
      *
      * @return list<FeeConcept>
@@ -152,7 +161,7 @@ final class FeeStatement
     public function getProblems(): array
     {
         // Quien no paga no tiene nada que arreglar: ni precio ni mandato le cambian nada.
-        if ($this->isFree() || $this->payer->getPaymentMethod() === PartnerPaymentMethod::NotCharged) {
+        if ($this->isFree() || $this->isNotCharged()) {
             return [];
         }
         $missing = $this->getMissingConcepts();
