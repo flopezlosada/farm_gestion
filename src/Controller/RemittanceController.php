@@ -278,7 +278,7 @@ class RemittanceController extends AbstractController
         $em->flush();
 
         $this->addFlash('success', sprintf('Borrador para «%s»: %d recibos (%s €).', $base->label(), $remittance->getLines()->count(), number_format((float) $remittance->getTotal(), 2, ',', '.')));
-        $left = \count(array_unique(array_map(spl_object_id(...), $payers))) - $remittance->getLines()->count();
+        $left = \count($builder->households($payers)) - $remittance->getLines()->count();
         if ($left > 0) {
             $this->addFlash('warning', sprintf('%d %s sin mandato completo y no %s en la remesa.', $left, $left === 1 ? 'persona está' : 'personas están', $left === 1 ? 'va' : 'van'));
         }
