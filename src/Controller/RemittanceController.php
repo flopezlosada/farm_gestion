@@ -381,7 +381,11 @@ class RemittanceController extends AbstractController
             return $this->redirectToRoute('accounting_remittance_consumer_group_new', ['round' => $roundIds[0]]);
         }
 
-        $remittance = $builder->build($period, $this->orders->findToChargeByReceiptInRounds($roundIds), $this->actor(), (string) $request->request->get('label'), $remittances->nextConsumerGroupSequence($period));
+        // El número va ANTES de leer los pedidos: si otra persona prepara una remesa a la vez,
+        // las dos piden el mismo número y la restricción única deja pasar sólo a la primera.
+        // Si se pidiera después, la segunda podría leer pedidos aún sin enlazar y cobrarlos dos veces.
+        $sequence = $remittances->nextConsumerGroupSequence($period);
+        $remittance = $builder->build($period, $this->orders->findToChargeByReceiptInRounds($roundIds), $this->actor(), (string) $request->request->get('label'), $sequence);
         if ($remittance->getLines()->isEmpty()) {
             $this->addFlash('warning', 'No hay nada que cobrar por recibo en esos pedidos: o ya están pagados, o nadie tiene recibo.');
 

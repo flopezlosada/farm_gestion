@@ -134,8 +134,9 @@ class RemittanceRepository extends ServiceEntityRepository
 
     /**
      * El siguiente número de orden para una remesa del grupo de consumo de ese mes: uno
-     * más que la mayor que ya hay (la primera es la 1). No rellena huecos: una tirada
-     * no cede su número, para que la referencia de sus recibos no se repita.
+     * más que la mayor que ya hay (la primera es la 1). Si se tira el último borrador su
+     * número vuelve a quedar libre: nunca llegó al banco, así que su referencia no se
+     * repite en ningún adeudo.
      */
     public function nextConsumerGroupSequence(\DateTimeInterface $period): int
     {

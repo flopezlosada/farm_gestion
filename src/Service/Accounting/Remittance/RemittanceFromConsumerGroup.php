@@ -26,14 +26,14 @@ class RemittanceFromConsumerGroup
      * @param list<ConsumerGroupOrder> $orders   los pedidos que se cobran en esta remesa
      * @param User|null                $by       quien la prepara
      * @param string|null              $label    cómo se llama; por defecto, «Grupo de consumo» y el mes
-     * @param int                      $sequence qué número de orden tiene entre las del mes (desde 1); a partir de la 2ª, la referencia de cada recibo lo lleva para no repetirse
+     * @param int                      $sequence qué número de orden tiene entre las del mes (desde 1); la referencia de cada recibo lo lleva siempre, para no repetir la de las remesas anteriores, que no tenían número
      */
     public function build(\DateTimeInterface $month, array $orders, ?User $by, ?string $label = null, int $sequence = 1): Remittance
     {
         $period = Remittance::firstOfMonth($month);
         $label = $label !== null && trim($label) !== '' ? mb_substr(trim($label), 0, 120) : sprintf('Grupo de consumo %s %s', mb_strtoupper(MonthNames::long((int) $period->format('n'))), $period->format('Y'));
         $remittance = new Remittance(Remittance::KIND_CONSUMER_GROUP, $period, $label, Remittance::SOURCE_APP, $by, $sequence);
-        $stamp = $period->format('Ym') . ($sequence > 1 ? '-' . $sequence : '');
+        $stamp = sprintf('%s-%d', $period->format('Ym'), $sequence);
 
         foreach ($this->byPartner($orders) as $partnerOrders) {
             $cents = array_sum(array_map(static fn (ConsumerGroupOrder $o): int => (int) round($o->getTotal() * 100), $partnerOrders));

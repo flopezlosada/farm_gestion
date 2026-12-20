@@ -59,7 +59,7 @@ class RemittanceFromConsumerGroupTest extends TestCase
         $this->assertSame($ana, $anaLine->getPartner());
         $this->assertSame('13.30', $anaLine->getAmount(), '10,00 + 3,30 sin errores de coma flotante.');
         $this->assertSame('CUOTA MENSUAL 200', $anaLine->getMandateReference());
-        $this->assertSame('GC 202611 CUOTA MENSUAL 200', $anaLine->getDebitReference(), 'Distinta de la del recibo de cuotas del mismo mes («CUOTA MENSUAL 200 202611»).');
+        $this->assertSame('GC 202611-1 CUOTA MENSUAL 200', $anaLine->getDebitReference(), 'Distinta de la del recibo de cuotas del mismo mes («CUOTA MENSUAL 200 202611»).');
         $this->assertSame('5.00', $remittance->getLines()->last()->getAmount());
         $this->assertSame($anaLine, $anaNaranjas->getRemittanceLine());
         $this->assertSame($anaLine, $anaLimones->getRemittanceLine());
@@ -94,7 +94,7 @@ class RemittanceFromConsumerGroupTest extends TestCase
 
         $this->assertSame('Camisetas y limpieza', $first->getLabel());
         $this->assertSame(1, $first->getSequence());
-        $this->assertSame('GC 202612 CUOTA MENSUAL 200', $first->getLines()->first()->getDebitReference());
+        $this->assertSame('GC 202612-1 CUOTA MENSUAL 200', $first->getLines()->first()->getDebitReference());
         $this->assertSame('Grupo de consumo DICIEMBRE 2026', $second->getLabel(), 'Sin nombre, el de siempre.');
         $this->assertSame(2, $second->getSequence());
         $this->assertSame('GC 202612-2 CUOTA MENSUAL 200', $second->getLines()->first()->getDebitReference(), 'Otra remesa del mes: otra referencia.');
