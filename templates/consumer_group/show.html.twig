@@ -134,6 +134,9 @@
                 {% if can_open or can_announce %}
                     {% include 'consumer_group/_email_preview_actions.html.twig' with { round: round, class: 'prt-btn' } only %}
                 {% endif %}
+                {% if can_see_bank and is_granted('ROLE_GESTION_CONTABILIDAD_EDIT') and is_granted('FEATURE_GRUPO_CONSUMO_REMESA') and round.confirmed %}
+                    <a href="{{ path('accounting_remittance_consumer_group_new', { round: round.id }) }}" class="prt-btn"><i class="fa fa-university"></i> Cobrar por remesa</a>
+                {% endif %}
                 {% for to in transitions %}
                     <form method="post" action="{{ path('consumer_group_transition', { id: round.id }) }}" style="display:inline;"
                           {% if to == 3 %}onsubmit="var r=prompt('Motivo de cancelación (opcional):'); if(r===null){return false;} this.reason.value=r; return true;"{% endif %}>

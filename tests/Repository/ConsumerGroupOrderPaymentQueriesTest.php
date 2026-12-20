@@ -104,27 +104,58 @@ class ConsumerGroupOrderPaymentQueriesTest extends KernelTestCase
         return $order;
     }
 
-    public function testLaRemesaDelMesLlevaSoloLoQueSePuedeCobrarPorRecibo(): void
+    /**
+     * Cada remesa cobra sólo las rondas que se eligen: nada de lo atrasado de otras. Y de
+     * ellas, sólo lo que se puede cobrar por recibo.
+     */
+    public function testLaRemesaLlevaSoloLoQueSePuedeCobrarPorReciboDeLasRondasElegidas(): void
     {
         $ana = $this->partner('Ana', true);
         $bea = $this->partner('Bea', false);
         $cris = $this->partner('Cris', true, PartnerPaymentMethod::Transfer);
         $dani = $this->partner('Dani', true);
         $march = $this->round('2097-03-10');
+        $february = $this->round('2097-02-10');
+        $open = $this->round('2097-03-12', false, ConsumerGroupRound::STATUS_OPEN);
+        $cancelled = $this->round('2097-03-15', true, ConsumerGroupRound::STATUS_CANCELLED);
         $anaMarch = $this->order($march, $ana);
-        $anaFebruary = $this->order($this->round('2097-02-10'), $ana);
-        $this->order($this->round('2097-03-12', false, ConsumerGroupRound::STATUS_OPEN), $ana);
-        $this->order($this->round('2097-03-15', true, ConsumerGroupRound::STATUS_CANCELLED), $ana);
-        $this->order($this->round('2097-04-05'), $ana);
+        $anaFebruary = $this->order($february, $ana);
+        $this->order($open, $ana);
+        $this->order($cancelled, $ana);
         $this->order($march, $bea);
         $this->order($march, $cris);
         $this->order($march, $dani)->markPaid(ConsumerGroupPaymentMethod::Cash);
         $this->em()->flush();
+        $ids = static fn (array $orders): array => array_map(static fn (ConsumerGroupOrder $o): ?int => $o->getId(), $orders);
 
-        $found = $this->repo()->findToChargeByReceiptIn(new \DateTimeImmutable('2097-03-01'));
+        $this->assertSame([$anaMarch->getId()], $ids($this->repo()->findToChargeByReceiptInRounds([$march->getId()])), 'Febrero, que sigue sin cobrar, no entra: no se eligió.');
+        $this->assertSame([$anaFebruary->getId(), $anaMarch->getId()], $ids($this->repo()->findToChargeByReceiptInRounds([$march->getId(), $february->getId()])), 'Varias rondas: ordenadas por socia y fecha de entrega.');
+        $this->assertSame([], $this->repo()->findToChargeByReceiptInRounds([$open->getId(), $cancelled->getId()]), 'Ni una ronda sin confirmar ni una cancelada.');
+        $this->assertSame([], $this->repo()->findToChargeByReceiptInRounds([]));
+    }
 
-        // Febrero entra: no se cobró en su mes y ya se entregó contando con el recibo.
-        $this->assertSame([$anaFebruary->getId(), $anaMarch->getId()], array_map(static fn (ConsumerGroupOrder $o): ?int => $o->getId(), $found));
+    public function testSeOfrecenLasRondasConAlgoQueCobrarPorRecibo(): void
+    {
+        $ana = $this->partner('Ana', true);
+        $bea = $this->partner('Bea', true);
+        $cris = $this->partner('Cris', false);
+        $march = $this->round('2097-03-10');
+        $paid = $this->round('2097-03-17');
+        $noReceipt = $this->round('2097-03-24');
+        $this->order($march, $ana);
+        $this->order($march, $bea);
+        $this->order($paid, $ana)->markPaid(ConsumerGroupPaymentMethod::Cash);
+        $this->order($noReceipt, $cris);
+        $this->em()->flush();
+
+        $counts = [];
+        foreach ($this->repo()->findRoundsToChargeByReceipt() as $row) {
+            if (\in_array($row['round']->getId(), [$march->getId(), $paid->getId(), $noReceipt->getId()], true)) {
+                $counts[$row['round']->getId()] = $row['orders'];
+            }
+        }
+
+        $this->assertSame([$march->getId() => 2], $counts, 'Sólo la ronda con pedidos sin pagar y con recibo posible, con su número de socias.');
     }
 
     public function testUnPedidoQueYaVaEnUnReciboNoVuelveAEntrar(): void
@@ -134,20 +165,21 @@ class ConsumerGroupOrderPaymentQueriesTest extends KernelTestCase
         $anaMarch = $this->order($march, $ana);
         $this->em()->flush();
 
-        $remittance = (new RemittanceFromConsumerGroup())->build(new \DateTimeImmutable('2097-03-01'), $this->repo()->findToChargeByReceiptIn(new \DateTimeImmutable('2097-03-01')), null);
+        $remittance = (new RemittanceFromConsumerGroup())->build(new \DateTimeImmutable('2097-03-01'), $this->repo()->findToChargeByReceiptInRounds([$march->getId()]), null);
         $this->em()->persist($remittance);
         // Una socia que se apunta después del borrador no va en él.
         $late = $this->order($march, $this->partner('Eva', true));
         $this->em()->flush();
 
-        $this->assertSame([$late->getId()], array_map(static fn (ConsumerGroupOrder $o): ?int => $o->getId(), $this->repo()->findToChargeByReceiptIn(new \DateTimeImmutable('2097-03-01'))));
+        $this->assertSame([$late->getId()], array_map(static fn (ConsumerGroupOrder $o): ?int => $o->getId(), $this->repo()->findToChargeByReceiptInRounds([$march->getId()])));
         $this->assertSame([$anaMarch->getId()], array_map(static fn (ConsumerGroupOrder $o): ?int => $o->getId(), $this->repo()->findInRemittance($remittance)));
     }
 
     public function testTirarElBorradorDejaElPedidoParaLaSiguiente(): void
     {
         $ana = $this->partner('Ana', true);
-        $anaMarch = $this->order($this->round('2097-03-10'), $ana);
+        $march = $this->round('2097-03-10');
+        $anaMarch = $this->order($march, $ana);
         $this->em()->flush();
         $remittance = (new RemittanceFromConsumerGroup())->build(new \DateTimeImmutable('2097-03-01'), [$anaMarch], null);
         $this->em()->persist($remittance);
@@ -158,7 +190,7 @@ class ConsumerGroupOrderPaymentQueriesTest extends KernelTestCase
         $this->em()->clear();
 
         $this->assertNull($this->repo()->find($anaMarch->getId())->getRemittanceLine(), 'La base suelta el enlace (ON DELETE SET NULL).');
-        $this->assertCount(1, $this->repo()->findToChargeByReceiptIn(new \DateTimeImmutable('2097-03-01')));
+        $this->assertCount(1, $this->repo()->findToChargeByReceiptInRounds([$march->getId()]));
     }
 
     public function testSeEntregaTodoLoConfirmadoEsteOnoPagado(): void

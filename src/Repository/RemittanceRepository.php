@@ -133,6 +133,24 @@ class RemittanceRepository extends ServiceEntityRepository
     }
 
     /**
+     * El siguiente número de orden para una remesa del grupo de consumo de ese mes: uno
+     * más que la mayor que ya hay (la primera es la 1). Si se tira el último borrador su
+     * número vuelve a quedar libre: nunca llegó al banco, así que su referencia no se
+     * repite en ningún adeudo.
+     */
+    public function nextConsumerGroupSequence(\DateTimeInterface $period): int
+    {
+        $highest = $this->createQueryBuilder('r')
+            ->select('MAX(r.sequence)')
+            ->andWhere('r.kind = :kind')->setParameter('kind', Remittance::KIND_CONSUMER_GROUP)
+            ->andWhere('r.period = :period')->setParameter('period', Remittance::firstOfMonth($period))
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return max(1, (int) $highest + 1);
+    }
+
+    /**
      * Si hay alguna remesa de ese tipo (de la app o importada) ya enviada, con el mes de
      * cobro entre esos dos meses, ambos incluidos. Un borrador no cuenta: no se ha
      * pasado nada, y un borrador olvidado o copiado no puede apagar un aviso.

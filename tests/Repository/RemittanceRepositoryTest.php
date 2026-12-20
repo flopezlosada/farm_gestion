@@ -6,6 +6,7 @@ use App\Entity\Partner;
 use App\Entity\Remittance;
 use App\Entity\RemittanceLine;
 use App\Repository\RemittanceRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\Proxy;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -152,5 +153,37 @@ class RemittanceRepositoryTest extends KernelTestCase
             $loaded = $line->getPartner();
             $this->assertFalse($loaded instanceof Proxy && !$loaded->__isInitialized(), 'El socix del recibo tiene que venir ya cargado.');
         }
+    }
+
+    /**
+     * El grupo de consumo admite varias remesas en un mes, numeradas; el resto de tipos,
+     * una: la base lo impide.
+     */
+    public function testElGrupoDeConsumoAdmiteVariasRemesasEnUnMesYElRestoUna(): void
+    {
+        self::bootKernel();
+        $month = new \DateTimeImmutable('2097-05-01');
+        $this->assertSame(1, $this->repo()->nextConsumerGroupSequence($month));
+
+        foreach ([1, 2] as $sequence) {
+            $this->em()->persist(new Remittance(Remittance::KIND_CONSUMER_GROUP, $month, 'GC ' . $sequence, Remittance::SOURCE_APP, null, $sequence));
+        }
+        $this->em()->flush();
+
+        $this->assertSame(3, $this->repo()->nextConsumerGroupSequence($month));
+        $this->assertSame(1, $this->repo()->nextConsumerGroupSequence(new \DateTimeImmutable('2097-06-01')), 'Cada mes empieza en 1.');
+
+        $this->em()->persist(new Remittance(Remittance::KIND_BASKET, $month, 'Cuotas 1', Remittance::SOURCE_APP, null));
+        $this->em()->flush();
+        $this->em()->persist(new Remittance(Remittance::KIND_BASKET, $month, 'Cuotas 2', Remittance::SOURCE_APP, null));
+        $rejected = false;
+        try {
+            $this->em()->flush();
+        } catch (UniqueConstraintViolationException) {
+            $rejected = true;
+            // Tras el error el gestor queda cerrado: uno nuevo para limpiar al acabar.
+            static::getContainer()->get('doctrine')->resetManager();
+        }
+        $this->assertTrue($rejected, 'Dos remesas de cuotas del mismo mes serían cobrar dos veces.');
     }
 }

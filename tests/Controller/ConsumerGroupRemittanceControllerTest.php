@@ -115,11 +115,16 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
         return [$orders[0], $orders[1]];
     }
 
-    /** Prepara el borrador de marzo de 2096 desde la lista de remesas y devuelve su ficha. */
-    private function prepare(KernelBrowser $client): Remittance
+    /**
+     * Prepara el borrador de marzo de 2096 desde la pantalla de elegir pedidos, abierta
+     * desde la ronda (que llega marcada), y devuelve su ficha.
+     */
+    private function prepare(KernelBrowser $client, ConsumerGroupOrder $order): Remittance
     {
-        $crawler = $client->request('GET', '/gestion/accounting/remittances');
+        $crawler = $client->request('GET', sprintf('/gestion/accounting/remittances/from-consumer-group/new?round=%d', $order->getRound()->getId()));
+        $this->assertResponseIsSuccessful();
         $form = $crawler->filter('form[action$="/from-consumer-group"]')->form();
+        $form['banks_up_to_date']->tick();
         $client->submit($form, ['period' => '2096-03']);
         $this->assertResponseRedirects();
 
@@ -138,8 +143,10 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
 
         $client->request('GET', '/gestion/accounting/remittances');
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorNotExists('form[action$="/from-consumer-group"]');
+        $this->assertSelectorNotExists('a[href$="/from-consumer-group/new"]');
 
+        $client->request('GET', '/gestion/accounting/remittances/from-consumer-group/new');
+        $this->assertResponseStatusCodeSame(403);
         $client->request('POST', '/gestion/accounting/remittances/from-consumer-group', ['period' => '2096-03']);
         $this->assertResponseStatusCodeSame(403);
     }
@@ -153,10 +160,46 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
 
         $client->request('GET', '/gestion/accounting/remittances');
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorNotExists('form[action$="/from-consumer-group"]');
+        $this->assertSelectorNotExists('a[href$="/from-consumer-group/new"]');
 
+        $client->request('GET', '/gestion/accounting/remittances/from-consumer-group/new');
+        $this->assertResponseStatusCodeSame(403);
         $client->request('POST', '/gestion/accounting/remittances/from-consumer-group', ['period' => '2096-03']);
         $this->assertResponseStatusCodeSame(403);
+    }
+
+    /** Desde la ficha del pedido llega la ronda marcada, y sin la casilla del banco no se prepara nada. */
+    public function testLaPantallaMarcaLaRondaYExigeConfirmarElBanco(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->enable(true);
+        [$ana] = $this->roundWithOrders();
+
+        $crawler = $client->request('GET', sprintf('/gestion/accounting/remittances/from-consumer-group/new?round=%d', $ana->getRound()->getId()));
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter(sprintf('input[name="rounds[]"][value="%d"][checked]', $ana->getRound()->getId())));
+
+        $client->submit($crawler->filter('form[action$="/from-consumer-group"]')->form(), ['period' => '2096-03']);
+
+        $this->assertResponseRedirects();
+        $this->assertNull($this->em()->getRepository(Remittance::class)->findOneBy(['kind' => Remittance::KIND_CONSUMER_GROUP, 'period' => new \DateTimeImmutable('2096-03-01')]), 'Sin confirmar el banco no hay borrador.');
+    }
+
+    /** Una ronda ya metida en un borrador no se ofrece otra vez: el pedido no puede ir en dos remesas. */
+    public function testUnaRondaYaPreparadaNoSeOfreceDeNuevo(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $this->enable(true);
+        [$ana] = $this->roundWithOrders();
+
+        $first = $this->prepare($client, $ana);
+        $this->assertSame(1, $first->getSequence());
+        $line = $first->getLines()->first();
+        $this->assertSame(sprintf('GC 209603-1 %s', $line->getMandateReference()), $line->getDebitReference());
+
+        $crawler = $client->request('GET', sprintf('/gestion/accounting/remittances/from-consumer-group/new?round=%d', $ana->getRound()->getId()));
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter(sprintf('input[name="rounds[]"][value="%d"]', $ana->getRound()->getId())), 'Lo de Ana ya va en el borrador: no se ofrece otra vez.');
     }
 
     public function testEnviarDejaElPedidoEnElReciboEsperandoAlBanco(): void
@@ -165,7 +208,7 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
         $this->enable(true);
         [$ana, $bea] = $this->roundWithOrders();
 
-        $remittance = $this->prepare($client);
+        $remittance = $this->prepare($client, $ana);
 
         $this->assertCount(1, $remittance->getLines(), 'Bea no tiene mandato: no lleva recibo.');
         $this->assertSame('10.00', $remittance->getLines()->first()->getAmount());
@@ -211,7 +254,7 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
         $client = $this->createAuthenticatedClient();
         $this->enable(true);
         [$ana] = $this->roundWithOrders();
-        $remittance = $this->prepare($client);
+        $remittance = $this->prepare($client, $ana);
 
         // Ana paga en metálico antes de que salga la remesa.
         $crawler = $client->request('GET', sprintf('/gestion/consumer-group/%d', $ana->getRound()->getId()));

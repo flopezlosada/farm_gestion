@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\AccountEntry;
+use App\Entity\BankStatement;
 use App\Entity\FeeConcept;
 use App\Entity\IssuedInvoice;
 use App\Entity\Partner;
@@ -11,6 +12,7 @@ use App\Entity\RemittanceLine;
 use App\Entity\User;
 use App\Form\RemittanceImportType;
 use App\Form\RemittanceLineType;
+use App\Repository\BankStatementRepository;
 use App\Repository\ConsumerGroupOrderRepository;
 use App\Repository\FeeRateRepository;
 use App\Repository\PartnerRepository;
@@ -35,6 +37,7 @@ use App\Service\Accounting\Remittance\RemittanceReview;
 use App\Service\Accounting\Remittance\RemittanceSheet;
 use App\Service\Partner\Fee\FeeStatement;
 use App\Service\Partner\Fee\MonthlyFeeCalculator;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -340,42 +343,79 @@ class RemittanceController extends AbstractController
     }
 
     /**
-     * Preparar la remesa del grupo de consumo de un mes desde los pedidos: un recibo por
-     * socia con lo que se le entrega ese mes. Quien no tiene recibo no entra: paga por
-     * transferencia o en metálico y lo marca la comisión.
+     * La pantalla para preparar una remesa del grupo de consumo: qué pedidos (rondas)
+     * entran, cómo se llama y la confirmación de que el banco está al día. Con `?round=`
+     * llega marcado el pedido desde el que se abrió.
+     */
+    #[Route('/from-consumer-group/new', name: 'accounting_remittance_consumer_group_new', methods: ['GET'])]
+    #[IsGranted('ROLE_GESTION_CONTABILIDAD_EDIT')]
+    #[IsGranted('FEATURE_GRUPO_CONSUMO_REMESA')]
+    public function newConsumerGroup(Request $request, BankStatementRepository $statements): Response
+    {
+        $rounds = $this->orders->findRoundsToChargeByReceipt();
+        $preselected = $request->query->getInt('round');
+        $chosen = array_values(array_filter($rounds, static fn (array $row): bool => $row['round']->getId() === $preselected));
+
+        return $this->render('accounting/remittance_consumer_group.html.twig', [
+            'rounds' => $rounds,
+            'preselected' => $preselected,
+            'period' => Remittance::firstOfMonth(new \DateTimeImmutable('today')),
+            'label' => $chosen !== [] ? sprintf('Grupo de consumo · %s', $chosen[0]['round']->getTitle()) : '',
+            'lastStatements' => $this->lastStatementPerAccount($statements),
+        ]);
+    }
+
+    /**
+     * Preparar una remesa del grupo de consumo con los pedidos (rondas) que se eligen:
+     * un recibo por socia con lo que debe de ellos. Cada remesa cobra sólo lo que se le
+     * elige; una ronda no arrastra otras. Quien no tiene recibo no entra: paga por
+     * transferencia o en metálico y lo marca la comisión. Hace falta confirmar que los
+     * extractos del banco están subidos, porque las transferencias que no consten se
+     * cobrarían otra vez.
      */
     #[Route('/from-consumer-group', name: 'accounting_remittance_from_consumer_group', methods: ['POST'])]
     #[IsGranted('ROLE_GESTION_CONTABILIDAD_EDIT')]
     #[IsGranted('FEATURE_GRUPO_CONSUMO_REMESA')]
     public function fromConsumerGroup(Request $request, RemittanceRepository $remittances, RemittanceFromConsumerGroup $builder, EntityManagerInterface $em): Response
     {
-        $back = $this->redirectToRoute('accounting_remittances');
+        $back = $this->redirectToRoute('accounting_remittance_consumer_group_new');
         if (!$this->isCsrfTokenValid('remittance-from-consumer-group', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'La página había caducado. Vuelve a intentarlo.');
 
             return $back;
         }
         $period = \DateTimeImmutable::createFromFormat('!Y-m', (string) $request->request->get('period'));
-        if ($period === false) {
-            $this->addFlash('warning', 'Elige el mes.');
+        $roundIds = array_values(array_unique(array_filter(array_map('intval', $request->request->all('rounds')))));
+        // createFromFormat acepta «2026-13» y lo pasa a enero de 2027: se exige que vuelva igual.
+        if ($period === false || $period->format('Y-m') !== (string) $request->request->get('period') || $roundIds === []) {
+            $this->addFlash('warning', 'Elige al menos un pedido y el mes.');
 
             return $back;
         }
-        $existing = $remittances->findOneBy(['kind' => Remittance::KIND_CONSUMER_GROUP, 'period' => Remittance::firstOfMonth($period)]);
-        if ($existing !== null) {
-            $this->addFlash('warning', sprintf('Ya hay una remesa del grupo de consumo de %s: «%s». Si hay que rehacerla, tira el borrador antes.', $period->format('m/Y'), $existing->getLabel()));
+        if ($request->request->get('banks_up_to_date') !== '1') {
+            $this->addFlash('warning', 'Confirma que los extractos del banco están subidos y las transferencias de estos pedidos marcadas: si no, se cobraría de nuevo a quien ya pagó.');
 
-            return $this->redirectToRoute('accounting_remittance_show', ['id' => $existing->getId()]);
+            return $this->redirectToRoute('accounting_remittance_consumer_group_new', ['round' => $roundIds[0]]);
         }
 
-        $remittance = $builder->build($period, $this->orders->findToChargeByReceiptIn($period), $this->actor());
+        // El número va ANTES de leer los pedidos: si otra persona prepara una remesa a la vez,
+        // las dos piden el mismo número y la restricción única deja pasar sólo a la primera.
+        // Si se pidiera después, la segunda podría leer pedidos aún sin enlazar y cobrarlos dos veces.
+        $sequence = $remittances->nextConsumerGroupSequence($period);
+        $remittance = $builder->build($period, $this->orders->findToChargeByReceiptInRounds($roundIds), $this->actor(), (string) $request->request->get('label'), $sequence);
         if ($remittance->getLines()->isEmpty()) {
-            $this->addFlash('warning', sprintf('No hay pedidos que cobrar por recibo en %s: o no hay rondas confirmadas que se entreguen ese mes, o ya están pagados, o nadie tiene recibo.', $period->format('m/Y')));
+            $this->addFlash('warning', 'No hay nada que cobrar por recibo en esos pedidos: o ya están pagados, o nadie tiene recibo.');
 
-            return $back;
+            return $this->redirectToRoute('accounting_remittance_consumer_group_new', ['round' => $roundIds[0]]);
         }
         $em->persist($remittance);
-        $em->flush();
+        try {
+            $em->flush();
+        } catch (UniqueConstraintViolationException) {
+            $this->addFlash('warning', 'Otra persona acaba de preparar una remesa del grupo de consumo. Vuelve a intentarlo.');
+
+            return $back;
+        }
         $this->addFlash('success', sprintf('Borrador con %d recibos (%s €).', $remittance->getLines()->count(), number_format((float) $remittance->getTotal(), 2, ',', '.')));
 
         return $this->redirectToRoute('accounting_remittance_show', ['id' => $remittance->getId()]);
@@ -694,6 +734,24 @@ class RemittanceController extends AbstractController
         }
 
         return $this->redirectToRoute('accounting_remittance_show', ['id' => $remittance->getId()]);
+    }
+
+    /**
+     * El último extracto subido de cada cuenta, para ver si el banco está al día.
+     *
+     * @return list<BankStatement> uno por cuenta, el que llega más lejos
+     */
+    private function lastStatementPerAccount(BankStatementRepository $statements): array
+    {
+        $latest = [];
+        foreach ($statements->findLatestFirst() as $statement) {
+            if (!$statement->getAccount()->isActive()) {
+                continue;
+            }
+            $latest[$statement->getAccount()->getId()] ??= $statement;
+        }
+
+        return array_values($latest);
     }
 
     /**
