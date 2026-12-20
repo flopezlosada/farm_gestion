@@ -5,7 +5,7 @@ namespace App\Entity;
 /**
  * Lo que tiene un precio base en las cuotas: la cesta de verdura de cada modalidad,
  * la docena de huevos de cada frecuencia, y las cuotas de socix de cada hogar: la de
- * inscripción (una vez, al empezar) y la de mantenimiento (cada seis meses).
+ * inscripción (una vez, al empezar) y la de mantenimiento (cada seis meses, en su propia remesa).
  *
  * Cada compartida tiene su propio precio y no la mitad de su modalidad: la semanal
  * compartida se cobra 55 €, no 50, y la quincenal compartida no se cobra igual en
@@ -25,9 +25,6 @@ enum FeeConcept: string
     case EggMonthly = 'egg_monthly';
     case MembershipSignup = 'membership_signup';
     case MembershipUpkeep = 'membership_upkeep';
-
-    /** Los meses en que se cobra el mantenimiento: junio y diciembre. */
-    public const UPKEEP_MONTHS = [6, 12];
 
     /** El nombre que se ve en pantalla. */
     public function label(): string
@@ -52,7 +49,7 @@ enum FeeConcept: string
     {
         return match (true) {
             $this === self::MembershipSignup => 'Una vez por hogar, el mes de su primera cesta.',
-            $this === self::MembershipUpkeep => 'Por hogar, en junio y en diciembre.',
+            $this === self::MembershipUpkeep => 'Por hogar y semestre, en su propia remesa.',
             $this->isEgg() => 'Al mes, por cada docena.',
             $this->isShared() => 'Al mes, lo que paga cada hogar.',
             default => 'Al mes, por cesta.',

@@ -49,16 +49,17 @@ use Doctrine\ORM\EntityManagerInterface;
  * ha cambiado de grupo da el transporte del grupo nuevo. Lo cobrado de verdad queda en
  * cada remesa enviada.
  *
- * Además, cada hogar paga sus cuotas de socix ({@see FeeCharge}): la de inscripción el
- * mes en que empieza su primera cesta (la más antigua de las que tiene su familia: quien
- * vuelve y conserva una cesta antigua no la paga otra vez) y la de mantenimiento en
- * junio y diciembre, si ese mes tiene alguna cesta que cobrar. Van en el recibo de quien
- * paga la primera cesta del hogar (por id, para que no dependa del orden de la base).
- * Las cestas importadas sin fecha de inicio son de hogares de antes: nunca pagan
- * inscripción. Si la primera cesta empieza después del último reparto de su mes, la
- * inscripción va con el primer reparto, al mes siguiente. Límite conocido: si el mes
- * del primer reparto está entero en pausa, la inscripción no se cobra nunca; no se
- * guarda quién la pagó.
+ * Además, cada hogar paga la cuota de inscripción ({@see FeeCharge}) el mes en que empieza
+ * su primera cesta (la más antigua de las que tiene su familia: quien vuelve y conserva
+ * una cesta antigua no la paga otra vez). Va en el recibo de quien paga la primera cesta
+ * del hogar (por id, para que no dependa del orden de la base). Las cestas importadas sin
+ * fecha de inicio son de hogares de antes: nunca pagan inscripción. Si la primera cesta
+ * empieza después del primer reparto de su mes, la inscripción va con el mes siguiente,
+ * que es cuando empieza a pagar. Límite conocido: si el mes del primer reparto está entero
+ * en pausa, la inscripción no se cobra nunca; no se guarda quién la pagó.
+ * La cuota de mantenimiento NO va aquí: se cobra dos veces al año en su propia remesa
+ * ({@see \App\Entity\Remittance::KIND_MEMBERSHIP}), a todos los hogares socios, lleven
+ * cesta o no.
  *
  * La cesta de quien trabaja en la asociación no se cobra las semanas que trabajaba, ni
  * tras su baja si se decidió regalársela ({@see Worker::basketWeek()}). Si todas las
@@ -189,16 +190,16 @@ class MonthlyFeeCalculator
             $households[$key][2] = $households[$key][2] || !$line->isFree();
         }
 
-        // Las cuotas de socix, una vez por hogar, en el recibo de su primera cesta del mes.
-        // Un hogar cuyas cestas del mes son todas de trabajador, gratis, no las paga.
-        // Tampoco las paga quien su ficha dice que no paga.
+        // La inscripción, una vez por hogar, en el recibo de su primera cesta del mes.
+        // Un hogar cuyas cestas del mes son todas de trabajador, gratis, no la paga.
+        // Tampoco la paga quien su ficha dice que no paga.
         foreach ($households as [$household, $statement, $paying]) {
             if (!$paying || $statement->isNotCharged()) {
                 continue;
             }
-            foreach (self::membershipConcepts($month, \in_array($household->getId(), $newHouseholds, true)) as $concept) {
-                $price = $schedule->rateOn($concept, $month)?->getPrice();
-                $statement->addCharge(new FeeCharge($concept, $household, $price !== null ? IssuedInvoice::toCents($price) : null));
+            if (\in_array($household->getId(), $newHouseholds, true)) {
+                $price = $schedule->rateOn(FeeConcept::MembershipSignup, $month)?->getPrice();
+                $statement->addCharge(new FeeCharge(FeeConcept::MembershipSignup, $household, $price !== null ? IssuedInvoice::toCents($price) : null));
             }
         }
         foreach ($adjustments as $adjustment) {
@@ -208,20 +209,6 @@ class MonthlyFeeCalculator
         }
 
         return new MonthlyFees($month, $weeks, $statements);
-    }
-
-    /**
-     * Las cuotas de socix que tocan a un hogar con cesta este mes: la de inscripción si
-     * su primera cesta empieza este mes, la de mantenimiento si es junio o diciembre.
-     *
-     * @return list<FeeConcept>
-     */
-    private static function membershipConcepts(\DateTimeImmutable $month, bool $isNew): array
-    {
-        return array_values(array_filter([
-            $isNew ? FeeConcept::MembershipSignup : null,
-            \in_array((int) $month->format('n'), FeeConcept::UPKEEP_MONTHS, true) ? FeeConcept::MembershipUpkeep : null,
-        ]));
     }
 
     /**

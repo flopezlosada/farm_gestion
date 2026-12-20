@@ -91,7 +91,7 @@
                 {% if parts|length > 1 %}<span class="fee-bd__soft">— {{ parts|join(' + ') }}</span>{% endif %}
             </li>
         {% endfor %}
-        {# Las cuotas de socix del mes: inscripción el mes de la primera cesta, mantenimiento en junio y diciembre. #}
+        {# Las cuotas de socix del recibo del mes: la inscripción, el mes en que empieza a pagar la primera cesta. #}
         {% for c in statement.charges %}
             <li>
                 {{ c.concept.label }} · {% if c.missing %}<span class="fee-bd__part">sin precio</span>{% else %}<b>{{ fmt.money(c.total) }}</b>{% endif %}
