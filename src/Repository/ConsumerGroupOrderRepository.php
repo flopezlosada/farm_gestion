@@ -167,15 +167,22 @@ class ConsumerGroupOrderRepository extends ServiceEntityRepository
      */
     public function findRoundsToChargeByReceipt(): array
     {
-        $rows = $this->chargeableByReceipt()
-            ->select('r', 'COUNT(DISTINCT o.id) AS orders')
-            ->groupBy('r.id')
-            ->orderBy('r.deliveryDate', 'DESC')
-            ->addOrderBy('r.id', 'DESC')
+        $counts = [];
+        foreach ($this->chargeableByReceipt()
+            ->select('IDENTITY(o.round) AS roundId', 'COUNT(DISTINCT o.id) AS orders')
+            ->groupBy('roundId')
             ->getQuery()
-            ->getResult();
+            ->getScalarResult() as $row) {
+            $counts[(int) $row['roundId']] = (int) $row['orders'];
+        }
+        if ($counts === []) {
+            return [];
+        }
 
-        return array_map(static fn (array $row): array => ['round' => $row[0], 'orders' => (int) $row['orders']], $rows);
+        $rounds = $this->getEntityManager()->getRepository(ConsumerGroupRound::class)
+            ->findBy(['id' => array_keys($counts)], ['deliveryDate' => 'DESC', 'id' => 'DESC']);
+
+        return array_map(static fn (ConsumerGroupRound $round): array => ['round' => $round, 'orders' => $counts[$round->getId()]], $rounds);
     }
 
     /**
