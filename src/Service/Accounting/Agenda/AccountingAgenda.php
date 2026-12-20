@@ -33,6 +33,7 @@ use App\Service\Accounting\IssuedInvoice\IssuedInvoiceBook;
 use App\Service\Accounting\MonthNames;
 use App\Service\Accounting\Norma43\BankLineMatcher;
 use App\Service\Accounting\OfficialNotice\OfficialNoticeAlert;
+use App\Service\Accounting\Remittance\MembershipFeeSemester;
 use App\Service\Accounting\Remittance\RemittanceChargeWatch;
 use App\Service\Accounting\Remittance\RemittanceCredits;
 use App\Service\ConsumerGroup\ConsumerGroupTransfers;
@@ -89,6 +90,7 @@ class AccountingAgenda
         private readonly RemittanceCredits $credits,
         private readonly BankStatementRepository $statements,
         private readonly ConsumerGroupTransfers $consumerGroupTransfers,
+        private readonly MembershipFeeSemester $membershipSemester,
     ) {
     }
 
@@ -114,6 +116,7 @@ class AccountingAgenda
             ...$this->uncollectedIssuedInvoices($today),
             $this->consumerGroupTransfers(),
             $this->monthlyRemittance($today),
+            $this->membershipFee($today),
             ...$this->uncreditedRemittances(),
             ...$this->creditMismatches(),
             $this->unidentifiedReturns(),
@@ -531,6 +534,26 @@ class AccountingAgenda
             ['Está preparada pero no se ha marcado como enviada al banco.'],
             'accounting_remittance_show',
             ['id' => $remittance->getId()],
+        );
+    }
+
+    /**
+     * La cuota de socix del semestre, desde el mes de aviso configurado, mientras no haya
+     * una remesa de ese tipo en el semestre (de la app o importada). Se cobra dos veces al
+     * año, aparte de las cestas, y no tiene por qué ser en el mes del aviso.
+     */
+    private function membershipFee(\DateTimeImmutable $today): ?AgendaItem
+    {
+        $semester = $this->membershipSemester->dueOn($today);
+        if ($semester === null || $this->remittances->existsBetween(Remittance::KIND_MEMBERSHIP, $semester[0], $semester[1])) {
+            return null;
+        }
+
+        return new AgendaItem(
+            AgendaUrgency::Normal,
+            sprintf('Pasar la cuota de socix del %s', MembershipFeeSemester::label($today)),
+            ['Se cobra aparte de las cestas, dos veces al año. Si ya la has pasado por otro lado, importa su Excel (tipo «Cuota de socix») y este aviso se quita.'],
+            'accounting_remittances',
         );
     }
 

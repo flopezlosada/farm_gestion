@@ -8,7 +8,7 @@ use App\Entity\Partner;
 
 /**
  * Una cuota de socix que toca a un hogar este mes: la de inscripción el mes de su
- * primera cesta, o la de mantenimiento en junio y diciembre. Va en el recibo de quien
+ * primera cesta, o la de mantenimiento cuando se le sume a mano. Va en el recibo de quien
  * paga la cesta de ese hogar.
  *
  * Sin precio ese día no hay importe (null, no cero): la cuota no se puede dar por

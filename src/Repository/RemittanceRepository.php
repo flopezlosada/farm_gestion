@@ -132,6 +132,24 @@ class RemittanceRepository extends ServiceEntityRepository
         return $this->count(['kind' => $kind, 'period' => Remittance::firstOfMonth($period)]) > 0;
     }
 
+    /**
+     * Si hay alguna remesa de ese tipo (de la app o importada) ya enviada, con el mes de
+     * cobro entre esos dos meses, ambos incluidos. Un borrador no cuenta: no se ha
+     * pasado nada, y un borrador olvidado o copiado no puede apagar un aviso.
+     */
+    public function existsBetween(string $kind, \DateTimeInterface $firstMonth, \DateTimeInterface $lastMonth): bool
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.kind = :kind')->setParameter('kind', $kind)
+            ->andWhere('r.status != :draft')->setParameter('draft', Remittance::STATUS_DRAFT)
+            ->andWhere('r.period BETWEEN :from AND :to')
+            ->setParameter('from', Remittance::firstOfMonth($firstMonth))
+            ->setParameter('to', Remittance::firstOfMonth($lastMonth))
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
     /** Prefijo de los mandatos nuevos cuando no hay otro del que partir. */
     public const DEFAULT_MANDATE_PREFIX = 'CUOTA MENSUAL';
 

@@ -315,10 +315,9 @@ class MonthlyFeeCalculatorTest extends TestCase
     }
 
     /**
-     * Las cuotas de socix: la inscripción, el mes de la primera cesta del hogar (una por
-     * familia, en el recibo de quien paga su cesta); el mantenimiento, en diciembre a
-     * cada hogar con cesta ese mes, pero no a quien está en pausa todo el mes. Sin precio
-     * del mantenimiento, nadie se puede cobrar.
+     * La inscripción va el mes en que empieza a pagar la primera cesta del hogar (una por
+     * familia, en el recibo de quien paga su cesta). El mantenimiento no va en el recibo
+     * del mes, ni en diciembre: tiene su propia remesa semestral.
      */
     public function testLasCuotasDeSocixVanUnaVezPorHogar(): void
     {
@@ -347,26 +346,21 @@ class MonthlyFeeCalculatorTest extends TestCase
         $month = new \DateTimeImmutable('2026-12-01');
         $charges = static fn (FeeStatement $s): array => array_map(static fn (FeeCharge $c): string => $c->concept->value . ' ' . $c->household->getLegalName() . ' ' . $c->getTotal(), $s->getCharges());
 
-        // Sin precio del mantenimiento: cada hogar con cesta lo debe y no se puede cobrar.
-        $pepaReceives = [40 => ['2026-12-18']];
-        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4], [], $pepaReceives);
-        $this->assertSame([FeeConcept::MembershipUpkeep], $fees->getMissingConcepts());
-
-        $rates[] = new FeeRate(FeeConcept::MembershipUpkeep, '25', new \DateTimeImmutable('2026-01-01'), null);
-        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4], [], $pepaReceives);
+        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4]);
+        $this->assertSame([], $fees->getMissingConcepts());
         $of = static fn (Partner $p): FeeStatement => self::of($fees->getStatements(), $p);
 
-        // Ana paga su mantenimiento y, con la cesta de Pepa, la inscripción y el mantenimiento de Pepa.
-        $this->assertSame(['membership_upkeep Ana 25.00', 'membership_signup Pepa 25.00', 'membership_upkeep Pepa 25.00'], $charges($of($ana)));
-        $this->assertSame('130.00', IssuedInvoice::fromCents($of($ana)->getBasketsCents()), 'Su semanal, más la mensual de Pepa entera: empezó el 10, pero su cesta cae el 18.');
-        $this->assertSame('205.00', $of($ana)->getTotal());
-        // Nuria y Óscar son un hogar: una inscripción y un mantenimiento, no dos.
-        $this->assertSame(['membership_signup Nuria 25.00', 'membership_upkeep Nuria 25.00'], $charges($of($nuria)));
-        $this->assertSame('180.00', $of($nuria)->getTotal(), '100 + 30 de las dos cestas y 50 de cuotas de socix.');
-        // Quim no tiene cesta en diciembre: no hay recibo ni mantenimiento.
+        // Ana lleva la inscripción de Pepa, que paga ella; el mantenimiento no va en el recibo.
+        $this->assertSame(['membership_signup Pepa 25.00'], $charges($of($ana)));
+        $this->assertSame('130.00', IssuedInvoice::fromCents($of($ana)->getBasketsCents()), 'Su semanal, más la mensual de Pepa.');
+        $this->assertSame('155.00', $of($ana)->getTotal());
+        // Nuria y Óscar son un hogar: una inscripción, no dos.
+        $this->assertSame(['membership_signup Nuria 25.00'], $charges($of($nuria)));
+        $this->assertSame('155.00', $of($nuria)->getTotal(), '100 + 30 de las dos cestas y 25 de inscripción.');
+        // Quim no tiene cesta en diciembre: no hay recibo.
         $this->assertNotContains($quim, array_map(static fn (FeeStatement $s): Partner => $s->payer, $fees->getStatements()));
 
-        // Fuera de junio y diciembre no hay mantenimiento; la inscripción sólo a quien empieza.
+        // La inscripción sólo a quien empieza.
         $nov = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-11-01'), self::weeks(), [self::share($ana, BasketShare::ID_WEEKLY)], new FeeSchedule($rates), [], []);
         $this->assertSame([], $nov->getStatements()[0]->getCharges());
     }
@@ -635,9 +629,8 @@ class MonthlyFeeCalculatorTest extends TestCase
     }
 
     /**
-     * En diciembre, con mantenimiento: quien trabaja y no paga ninguna cesta tampoco paga
-     * las cuotas de socix, aunque acabe de entrar; quien tras la baja la paga, sí; y si en
-     * su familia hay otra cesta que se paga, el hogar paga el mantenimiento una vez.
+     * Quien trabaja y no paga ninguna cesta tampoco paga la inscripción, aunque acabe de
+     * entrar; quien tras la baja paga su cesta, la paga entera.
      */
     public function testQuienTrabajaNoPagaCuotasDeSocixSiNoPagaCesta(): void
     {
@@ -646,7 +639,6 @@ class MonthlyFeeCalculatorTest extends TestCase
         $schedule = new FeeSchedule([
             new FeeRate(FeeConcept::VegWeekly, '100', new \DateTimeImmutable('2026-01-01'), null),
             new FeeRate(FeeConcept::MembershipSignup, '25', new \DateTimeImmutable('2026-01-01'), null),
-            new FeeRate(FeeConcept::MembershipUpkeep, '25', new \DateTimeImmutable('2026-01-01'), null),
         ]);
         $alba = self::withIdOn(self::partner('Alba'), 1);                      // trabaja; nueva, sin mandato
         $paga = self::withIdOn(self::withMandate(self::partner('Paga')), 2);    // se fue y la paga
@@ -667,19 +659,19 @@ class MonthlyFeeCalculatorTest extends TestCase
         $concepts = static fn (FeeStatement $s): array => array_map(static fn (FeeCharge $c): string => $c->concept->value, $s->getCharges());
 
         $albaFees = self::of($fees->getStatements(), $alba);
-        $this->assertSame([], $albaFees->getCharges(), 'Ni inscripción ni mantenimiento.');
+        $this->assertSame([], $albaFees->getCharges(), 'Ni inscripción.');
         $this->assertTrue($albaFees->isFree());
         $this->assertSame([], $albaFees->getProblems(), 'Sin mandato, pero no hay nada que cobrar.');
-        $this->assertSame([FeeConcept::MembershipUpkeep->value], $concepts(self::of($fees->getStatements(), $paga)));
-        $this->assertSame('125.00', self::of($fees->getStatements(), $paga)->getTotal());
+        $this->assertSame([], $concepts(self::of($fees->getStatements(), $paga)));
+        $this->assertSame('100.00', self::of($fees->getStatements(), $paga)->getTotal());
         $household = self::of($fees->getStatements(), $hogar);
-        $this->assertSame([FeeConcept::MembershipUpkeep->value], $concepts($household), 'Un mantenimiento por hogar, aunque Iris no pague su cesta.');
-        $this->assertSame('125.00', $household->getTotal(), 'La semanal de Hogar y el mantenimiento; la de Iris, gratis.');
+        $this->assertSame([], $concepts($household), 'El mantenimiento no va en el recibo del mes.');
+        $this->assertSame('100.00', $household->getTotal(), 'La semanal de Hogar; la de Iris, gratis.');
     }
 
     /**
-     * En diciembre, con mantenimiento: quien su ficha dice que no paga (convenio, reparto)
-     * no lleva cuotas de socix aunque reciba cesta y sea alta nueva; quien paga, sí.
+     * Quien su ficha dice que no paga (convenio, reparto) no lleva inscripción aunque
+     * reciba cesta y sea alta nueva; quien paga, sí.
      */
     public function testQuienNoPagaNoLlevaCuotasDeSocix(): void
     {
@@ -688,7 +680,6 @@ class MonthlyFeeCalculatorTest extends TestCase
         $schedule = new FeeSchedule([
             new FeeRate(FeeConcept::VegBiweekly, '55', new \DateTimeImmutable('2026-01-01'), null),
             new FeeRate(FeeConcept::MembershipSignup, '25', new \DateTimeImmutable('2026-01-01'), null),
-            new FeeRate(FeeConcept::MembershipUpkeep, '25', new \DateTimeImmutable('2026-01-01'), null),
         ]);
         $rsp = self::withIdOn(self::partner('Convenio'), 1);
         $rsp->setPaymentMethod(PartnerPaymentMethod::NotCharged)->setPaymentNote('Convenio: su cesta la pagan los donantes');
@@ -701,11 +692,11 @@ class MonthlyFeeCalculatorTest extends TestCase
 
         $convenio = self::of($fees->getStatements(), $rsp);
         $this->assertTrue($convenio->isNotCharged());
-        $this->assertSame([], $convenio->getCharges(), 'Ni inscripción ni mantenimiento.');
+        $this->assertSame([], $convenio->getCharges(), 'Ni inscripción.');
         $this->assertSame([], $convenio->getProblems());
         $paying = self::of($fees->getStatements(), $paga);
         $this->assertFalse($paying->isNotCharged());
-        $this->assertCount(2, $paying->getCharges(), 'Quien paga lleva inscripción y mantenimiento.');
+        $this->assertCount(1, $paying->getCharges(), 'Quien paga lleva la inscripción.');
     }
 
     /** Pagarla no tiene «hasta»: elegirlo borra la fecha del regalo, y sin regalo no se guarda. */
