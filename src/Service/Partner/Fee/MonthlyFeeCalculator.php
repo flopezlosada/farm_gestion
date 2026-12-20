@@ -274,6 +274,8 @@ class MonthlyFeeCalculator
         // una quincenal que en un mes de cinco viernes recibe una de más no la paga.
         $perMonth = $share->getBasketShare()?->getDeliveriesPerMonth();
         $parts = $perMonth ?? \count($weeks);
+        // Sin el patrón del reparto (una cesta ya cerrada, que éste no mira) se cuentan todas
+        // las semanas que la tuvo: lo más cercano a lo recibido que se puede saber.
         $delivered = array_values(array_filter($held, static fn (\DateTimeImmutable $w): bool => $received === null || \in_array($w->format('Y-m-d'), $received, true)));
 
         return [\array_slice($delivered, 0, $parts), $parts];

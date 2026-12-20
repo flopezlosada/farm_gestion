@@ -530,6 +530,62 @@ class MonthlyFeeCalculatorTest extends TestCase
         $this->assertSame('4 de 4 semanas', self::of($statements, $wally)->getLines()[0]->getPartLabel());
     }
 
+    /**
+     * Una baja y su vuelta en el mismo mes no cortan ningún mes: se paga el de la baja y
+     * el de la vuelta, que empieza a pagar el mes siguiente.
+     */
+    public function testUnaBajaYSuVueltaEnElMismoMesPaganEseMes(): void
+    {
+        $ana = self::partner('Ana');
+        $events = [
+            new PartnerEvent($ana, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-10')),
+            new PartnerEvent($ana, PartnerEvent::TYPE_JOIN, new \DateTimeImmutable('2026-08-20')),
+        ];
+
+        $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), [self::share($ana, BasketShare::ID_WEEKLY, start: '2024-01-01')], self::schedule(), [], $events);
+
+        $this->assertSame('100.00', self::of($fees->getStatements(), $ana)->getTotal());
+    }
+
+    /**
+     * Una cesta que termina antes del primer reparto del mes no ha recogido nada ese mes:
+     * no se cobra. Si ya recogió alguna, se paga entera (la regla de quien la deja).
+     */
+    public function testUnaCestaQueSeDejaAntesDelPrimerRepartoNoPagaEseMes(): void
+    {
+        $ana = self::partner('Ana');
+        $bea = self::partner('Bea');
+        $shares = [
+            self::share($ana, BasketShare::ID_WEEKLY, start: '2024-01-01', end: '2026-08-03', active: false),
+            self::share($bea, BasketShare::ID_WEEKLY, start: '2024-01-01', end: '2026-08-07', active: false),
+        ];
+
+        $statements = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], [])->getStatements();
+
+        $this->assertCount(1, $statements);
+        $this->assertSame('100.00', self::of($statements, $bea)->getTotal(), 'Recogió el 7: el mes entero.');
+    }
+
+    /**
+     * Un hogar con una cesta de todo el mes y otra que entra a mitad (de otra persona
+     * de la familia): paga la primera entera y la segunda por las cestas que recibe, en
+     * el mismo recibo.
+     */
+    public function testUnHogarConUnaCestaDeTodoElMesYUnAltaAMitadPagaLasDos(): void
+    {
+        $ana = self::partner('Ana');
+        $pablo = self::partner('Pablo', $ana);
+        $shares = [
+            self::share($ana, BasketShare::ID_WEEKLY, start: '2024-01-01'),
+            self::share($pablo, BasketShare::ID_WEEKLY, start: '2026-08-12'),
+        ];
+
+        $statements = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], [])->getStatements();
+
+        $this->assertCount(1, $statements);
+        $this->assertSame('175.00', self::of($statements, $ana)->getTotal(), '100 de Ana y 3 cestas de 4 de Pablo (75).');
+    }
+
     /** Sin semanas de reparto dadas de alta no hay nada que prorratear: nadie paga. */
     public function testSinSemanasNoHayCuotas(): void
     {
