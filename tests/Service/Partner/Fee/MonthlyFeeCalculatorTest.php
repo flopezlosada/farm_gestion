@@ -175,8 +175,8 @@ class MonthlyFeeCalculatorTest extends TestCase
         $this->assertSame('34.00', self::of($statements, $hogar)->getTotal());
         $this->assertSame([$carla], self::of($statements, $hogar)->getCoveredPartners());
 
-        // Dani: recoge el 7 y el 28 (en pausa del 10 al 25) y no llega este mes.
-        $this->assertSame('40.00', self::of($statements, $dani)->getTotal());
+        // Dani: en pausa del 10 al 25 paga el mes entero (la pausa surte efecto en septiembre) y no llega este mes.
+        $this->assertSame('90.00', self::of($statements, $dani)->getTotal());
 
         // La cesta de Eva va en el recibo de Fran.
         $this->assertSame('100.00', self::of($statements, $fran)->getTotal());
@@ -210,65 +210,54 @@ class MonthlyFeeCalculatorTest extends TestCase
         $this->assertCount(1, $fees->getChargeable());
     }
 
-    /** Una baja sin vuelta no cobra hasta final de mes; con vuelta, sólo hasta ella. */
+    /** Una baja o una vuelta surten efecto el día 1 del mes siguiente: se paga el mes en que se avisa. */
     public function testLosPeriodosDeBajaSalenDeLosEventos(): void
     {
         $ana = self::partner('Ana');
         $bea = self::partner('Bea');
-        $cai = self::partner('Cai');
         $periods = MonthlyFeeCalculator::stopPeriods([
             new PartnerEvent($ana, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-06-29 10:00')),
             new PartnerEvent($ana, PartnerEvent::TYPE_JOIN, new \DateTimeImmutable('2026-06-29 18:00')),
-            new PartnerEvent($ana, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-03')),
+            new PartnerEvent($ana, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-01')),
             new PartnerEvent($bea, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-20')),
-            new PartnerEvent($bea, PartnerEvent::TYPE_JOIN, new \DateTimeImmutable('2026-10-22')),
-            new PartnerEvent($cai, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-01 09:00')),
+            new PartnerEvent($bea, PartnerEvent::TYPE_JOIN, new \DateTimeImmutable('2026-08-22')),
         ]);
 
         $ana = $periods[spl_object_id($ana)];
         $this->assertCount(2, $ana);
-        $this->assertNull($ana[1][1], 'La baja del 3 de agosto sigue abierta.');
-        $this->assertSame('2026-09-01', $ana[1][0]->format('Y-m-d'), 'Se va a mitad de agosto: paga agosto entero.');
-        $this->assertSame('2026-09-01', $periods[spl_object_id($bea)][0][0]->format('Y-m-d'), 'Se va el 20 de agosto: deja de pagar en septiembre.');
-        $this->assertSame('2026-11-01', $periods[spl_object_id($bea)][0][1]->format('Y-m-d'), 'Vuelve el 22 de octubre: paga desde noviembre.');
-        $this->assertSame('2026-08-01', $periods[spl_object_id($cai)][0][0]->format('Y-m-d'), 'Una baja el día 1 no paga ese mes.');
+        $this->assertSame('2026-07-01', $ana[0][0]->format('Y-m-d'), 'La baja del 29 de junio sale el 1 de julio.');
+        $this->assertSame('2026-07-01', $ana[0][1]->format('Y-m-d'), 'Y la vuelta el mismo día: no se deja de pagar ningún mes.');
+        $this->assertSame('2026-09-01', $ana[1][0]->format('Y-m-d'), 'Una baja el día 1 también es para el mes siguiente.');
+        $this->assertNull($ana[1][1], 'La baja del 1 de agosto sigue abierta.');
+        $this->assertSame('2026-09-01', $periods[spl_object_id($bea)][0][0]->format('Y-m-d'));
+        $this->assertSame('2026-09-01', $periods[spl_object_id($bea)][0][1]->format('Y-m-d'), 'La vuelta del 22 de agosto paga desde septiembre.');
 
         $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), [self::share(self::partner('Ana'), BasketShare::ID_WEEKLY)], self::schedule(), [], []);
         $this->assertSame('100.00', $fees->getStatements()[0]->getTotal(), 'Sin eventos se cobra el mes entero.');
     }
 
-    /** Quien se da de baja a mitad de mes paga ese mes entero y el siguiente ya no. */
-    public function testUnaBajaAMitadDeMesPagaElMesEntero(): void
-    {
-        $ana = self::partner('Ana');
-        $shares = [self::share($ana, BasketShare::ID_WEEKLY)];
-        $events = [new PartnerEvent($ana, PartnerEvent::TYPE_LEAVE, new \DateTimeImmutable('2026-08-14'))];
-
-        $august = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], $events);
-        $this->assertSame('100.00', self::of($august->getStatements(), $ana)->getTotal(), 'Se va el 14: paga las cuatro semanas.');
-
-        $september = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-09-01'), array_map(static fn (string $d): \DateTimeImmutable => new \DateTimeImmutable($d), ['2026-09-04', '2026-09-11']), $shares, self::schedule(), [], $events);
-        $this->assertSame([], $september->getStatements(), 'En septiembre ya no paga.');
-    }
-
     /**
-     * Una pausa programada (aún no empezada, sin evento PAUSE todavía) ya descuenta: las
+     * Una pausa programada (aún no empezada, sin evento PAUSE todavía) ya cuenta: las
      * cuotas de un mes se preparan antes de que llegue, y leen el mismo periodo que el
-     * reparto. Una pausa sin vuelta no cobra hasta final de mes.
+     * reparto. Una pausa surte efecto el día 1 del mes siguiente: ese mes se paga entero.
+     * La vuelta a mitad de mes paga desde el mes siguiente.
      */
     public function testLasPausasProgramadasYaDescuentan(): void
     {
         $ana = self::partner('Ana');
         $bea = self::partner('Bea');
+        $carla = self::partner('Carla');
         $pauses = [
             new PartnerPause($ana, new \DateTimeImmutable('2026-08-15')),
             new PartnerPause($bea, new \DateTimeImmutable('2026-07-01'), new \DateTimeImmutable('2026-08-08')),
+            new PartnerPause($carla, new \DateTimeImmutable('2026-06-10'), new \DateTimeImmutable('2026-08-01')),
         ];
 
-        $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), [self::share($ana, BasketShare::ID_WEEKLY), self::share($bea, BasketShare::ID_WEEKLY)], self::schedule(), [], [], $pauses);
+        $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), [self::share($ana, BasketShare::ID_WEEKLY), self::share($bea, BasketShare::ID_WEEKLY), self::share($carla, BasketShare::ID_WEEKLY)], self::schedule(), [], [], $pauses);
 
-        $this->assertSame('50.00', self::of($fees->getStatements(), $ana)->getTotal(), 'Recoge el 7 y el 14; desde el 15, nada.');
-        $this->assertSame('75.00', self::of($fees->getStatements(), $bea)->getTotal(), 'Vuelve el 8: el 7 no, el 14, 21 y 28 sí.');
+        $this->assertSame('100.00', self::of($fees->getStatements(), $ana)->getTotal(), 'Se pausa el 15: paga agosto entero.');
+        $this->assertCount(2, $fees->getStatements(), 'Bea sigue pausada en agosto: vuelve el 8 y paga desde septiembre.');
+        $this->assertSame('100.00', self::of($fees->getStatements(), $carla)->getTotal(), 'Pausada desde junio, vuelve el día 1: paga agosto.');
     }
 
     /**
@@ -352,13 +341,13 @@ class MonthlyFeeCalculatorTest extends TestCase
         $ana = $withId(self::partner('Ana'), 1);             // de siempre
         $nuria = $withId(self::partner('Nuria'), 2);         // nueva: encabeza su familia
         $oscar = $withId(self::partner('Óscar', $nuria), 3); // de la familia de Nuria, con su propia cesta
-        $pepa = $withId(self::partner('Pepa'), 4);           // nueva; se la paga Ana
+        $pepa = $withId(self::partner('Pepa'), 4);           // nueva; se la paga Ana; su mensual cae el 18
         $quim = $withId(self::partner('Quim'), 5);           // de siempre, en pausa todo diciembre
         $shares = [
             self::share($ana, BasketShare::ID_WEEKLY),
             self::share($nuria, BasketShare::ID_WEEKLY, start: '2026-12-01'),
             self::share($oscar, BasketShare::ID_MONTHLY, start: '2026-12-01'),
-            self::share($pepa, BasketShare::ID_MONTHLY, start: '2026-12-01', payer: $ana),
+            self::withShareId(self::share($pepa, BasketShare::ID_MONTHLY, start: '2026-12-10', payer: $ana), 40),
             self::share($quim, BasketShare::ID_WEEKLY),
         ];
         $pauses = [new PartnerPause($quim, new \DateTimeImmutable('2026-11-20'), new \DateTimeImmutable('2027-01-10'))];
@@ -366,16 +355,17 @@ class MonthlyFeeCalculatorTest extends TestCase
         $charges = static fn (FeeStatement $s): array => array_map(static fn (FeeCharge $c): string => $c->concept->value . ' ' . $c->household->getLegalName() . ' ' . $c->getTotal(), $s->getCharges());
 
         // Sin precio del mantenimiento: cada hogar con cesta lo debe y no se puede cobrar.
-        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4]);
+        $pepaReceives = [40 => ['2026-12-18']];
+        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4], [], $pepaReceives);
         $this->assertSame([FeeConcept::MembershipUpkeep], $fees->getMissingConcepts());
 
         $rates[] = new FeeRate(FeeConcept::MembershipUpkeep, '25', new \DateTimeImmutable('2026-01-01'), null);
-        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4]);
+        $fees = MonthlyFeeCalculator::compute($month, $weeks, $shares, new FeeSchedule($rates), [], [], $pauses, [2, 4], [], $pepaReceives);
         $of = static fn (Partner $p): FeeStatement => self::of($fees->getStatements(), $p);
 
         // Ana paga su mantenimiento y, con la cesta de Pepa, la inscripción y el mantenimiento de Pepa.
         $this->assertSame(['membership_upkeep Ana 25.00', 'membership_signup Pepa 25.00', 'membership_upkeep Pepa 25.00'], $charges($of($ana)));
-        $this->assertSame('130.00', IssuedInvoice::fromCents($of($ana)->getBasketsCents()), 'Su semanal, más la mensual de Pepa.');
+        $this->assertSame('130.00', IssuedInvoice::fromCents($of($ana)->getBasketsCents()), 'Su semanal, más la mensual de Pepa entera: empezó el 10, pero su cesta cae el 18.');
         $this->assertSame('205.00', $of($ana)->getTotal());
         // Nuria y Óscar son un hogar: una inscripción y un mantenimiento, no dos.
         $this->assertSame(['membership_signup Nuria 25.00', 'membership_upkeep Nuria 25.00'], $charges($of($nuria)));
@@ -389,39 +379,72 @@ class MonthlyFeeCalculatorTest extends TestCase
     }
 
     /**
-     * Un alta a mitad de mes, sea semanal, quincenal o mensual, no paga nada ese mes: la
-     * cesta cuenta desde el mes siguiente. Ni siquiera deja una línea a cero.
+     * Un alta quincenal a mitad de mes paga medio mes si su turno ya tuvo una cesta antes
+     * de empezar, y el mes entero si no: las dos empiezan el 10 de agosto, pero el turno
+     * de Bea recogió el 7 (le queda el 21) y el de Ciro empieza el 14 (el 14 y el 28).
      */
-    public function testUnAltaAMitadDeMesEmpiezaElMesSiguiente(): void
+    public function testUnAltaQuincenalAMitadPagaSegunSuTurno(): void
     {
         $bea = self::partner('Bea');
         $ciro = self::partner('Ciro');
-        $nuria = self::partner('Nuria');
         $shares = [
-            self::share($bea, BasketShare::ID_WEEKLY, start: '2026-08-10'),
-            self::share($ciro, BasketShare::ID_BIWEEKLY, start: '2026-08-10'),
-            self::share($nuria, BasketShare::ID_MONTHLY, start: '2026-08-20'),
+            self::withShareId(self::share($bea, BasketShare::ID_BIWEEKLY, start: '2026-08-10'), 1),
+            self::withShareId(self::share($ciro, BasketShare::ID_BIWEEKLY, start: '2026-08-10'), 2),
         ];
+        $deliveries = [1 => ['2026-08-21'], 2 => ['2026-08-14', '2026-08-28']];
 
-        $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], [], [], [1, 2, 3]);
+        $statements = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], [], deliveries: $deliveries)->getStatements();
 
-        $this->assertSame([], $fees->getStatements());
+        // Bea: una cesta de dos, a la tarifa de la del 21 (60).
+        $line = self::of($statements, $bea)->getLines()[0];
+        $this->assertSame('30.00', $line->getTotal());
+        $this->assertSame([1, 2, '1 de 2 semanas'], [$line->weeks, $line->monthWeeks, $line->getPartLabel()]);
+        $this->assertTrue($line->isPartial());
+
+        // Ciro: el mes entero, cada semana a su tarifa (55 hasta el 14, 60 desde el 15).
+        $line = self::of($statements, $ciro)->getLines()[0];
+        $this->assertSame('57.50', $line->getTotal());
+        $this->assertFalse($line->isPartial());
     }
 
     /**
-     * Quien cambia a mensual a mitad de mes paga entera la cesta que tenía y la mensual,
-     * nada hasta el mes siguiente. Una alta en la misma fecha no paga nada.
+     * Un alta mensual a mitad de mes se paga entera si su cesta cae ese mes y nada si
+     * no. La que no recibe nada deja su línea a cero sólo si el hogar es nuevo, porque
+     * con ella va la inscripción, que si no se perdería (al mes siguiente ya no es
+     * nuevo). Quien cambia a mensual paga entera la cesta que tenía y la mensual, nada.
      */
-    public function testQuienCambiaAMensualPagaEnteraLaQueTenia(): void
+    public function testUnaMensualQueEmpiezaAMitadSePagaEnteraONada(): void
     {
-        $olga = self::partner('Olga');
+        $hugo = self::withIdOn(self::partner('Hugo'), 1);
+        $nuria = self::withIdOn(self::partner('Nuria'), 2);
+        $olga = self::withIdOn(self::partner('Olga'), 3);   // de antes: deja su semanal el 19 y pasa a mensual
         $shares = [
-            self::share($olga, BasketShare::ID_WEEKLY, end: '2026-08-19', active: false),
-            self::share($olga, BasketShare::ID_MONTHLY, start: '2026-08-20'),
+            self::withShareId(self::share($hugo, BasketShare::ID_MONTHLY, start: '2026-08-10'), 1),
+            self::withShareId(self::share($nuria, BasketShare::ID_MONTHLY, start: '2026-08-20'), 2),
+            self::withShareId(self::share($olga, BasketShare::ID_WEEKLY, end: '2026-08-19', active: false), 3),
+            self::withShareId(self::share($olga, BasketShare::ID_MONTHLY, start: '2026-08-20'), 4),
         ];
+        $schedule = new FeeSchedule([
+            new FeeRate(FeeConcept::VegWeekly, '100', new \DateTimeImmutable('2026-01-01'), null),
+            new FeeRate(FeeConcept::VegMonthly, '30', new \DateTimeImmutable('2026-01-01'), null),
+            new FeeRate(FeeConcept::MembershipSignup, '25', new \DateTimeImmutable('2026-01-01'), null),
+        ]);
+        $deliveries = [1 => ['2026-08-21'], 2 => [], 4 => []];
 
-        $olga = self::of(MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, self::schedule(), [], [])->getStatements(), $olga);
+        $statements = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-08-01'), self::weeks(), $shares, $schedule, [], [], [], [1, 2], [], $deliveries)->getStatements();
 
+        $hugo = self::of($statements, $hugo);
+        $this->assertSame('30.00', IssuedInvoice::fromCents($hugo->getBasketsCents()), 'Su cesta cae el 21: entera, no 2 de 4 semanas.');
+        $this->assertFalse($hugo->getLines()[0]->isPartial());
+
+        $nuria = self::of($statements, $nuria);
+        $line = $nuria->getLines()[0];
+        $this->assertSame('0.00', $line->getTotal(), 'Empieza el 20 y su cesta es la de primeros de mes: este mes no recibe nada.');
+        $this->assertSame([0, 1, 'este mes no recibe cesta'], [$line->weeks, $line->monthWeeks, $line->getPartLabel()]);
+        $this->assertSame([FeeConcept::MembershipSignup], array_map(static fn (FeeCharge $c): FeeConcept => $c->concept, $nuria->getCharges()));
+        $this->assertSame('25.00', $nuria->getTotal());
+
+        $olga = self::of($statements, $olga);
         $this->assertCount(1, $olga->getLines(), 'Sólo su semanal: la mensual cuenta desde septiembre.');
         $this->assertSame('100.00', $olga->getTotal(), 'La semanal entera, aunque la dejara el 19.');
     }
@@ -453,9 +476,41 @@ class MonthlyFeeCalculatorTest extends TestCase
     }
 
     /**
+     * Un alta a mitad de un mes de cinco viernes paga las cestas que recibe, cada una a su
+     * parte del mes, y nunca más que el mes: la semanal, tres de cinco; la quincenal, una
+     * cesta de dos o las dos aunque reciba una de más; la mensual, entera si su cesta cae
+     * después del alta.
+     */
+    public function testUnAltaAMitadPagaLasCestasQueRecibe(): void
+    {
+        $sara = self::partner('Sara');     // semanal desde el 12: el 16, el 23 y el 30
+        $tomas = self::partner('Tomás');   // quincenal desde el 5; su turno es el del 2: el 16 y el 30
+        $ulises = self::partner('Ulises'); // mensual desde el 5; su cesta es la del 9
+        $vera = self::partner('Vera');     // quincenal desde el 3 con una cesta de más: tres cestas
+        $wanda = self::partner('Wanda');   // quincenal desde el 20 con sólo la cesta del 30
+        $shares = [
+            self::withShareId(self::share($sara, BasketShare::ID_WEEKLY, start: '2026-10-12'), 1),
+            self::withShareId(self::share($tomas, BasketShare::ID_BIWEEKLY, start: '2026-10-05'), 2),
+            self::withShareId(self::share($ulises, BasketShare::ID_MONTHLY, start: '2026-10-05'), 3),
+            self::withShareId(self::share($vera, BasketShare::ID_BIWEEKLY, start: '2026-10-03'), 4),
+            self::withShareId(self::share($wanda, BasketShare::ID_BIWEEKLY, start: '2026-10-20'), 5),
+        ];
+        $deliveries = [2 => ['2026-10-16', '2026-10-30'], 3 => ['2026-10-09'], 4 => ['2026-10-09', '2026-10-23', '2026-10-30'], 5 => ['2026-10-30']];
+
+        $statements = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-10-01'), self::october(), $shares, self::schedule(), [], [], deliveries: $deliveries)->getStatements();
+
+        $line = self::of($statements, $sara)->getLines()[0];
+        $this->assertSame('60.00', $line->getTotal(), 'Tres cestas de cinco.');
+        $this->assertSame('3 de 5 semanas', $line->getPartLabel());
+        $this->assertSame('60.00', self::of($statements, $tomas)->getTotal(), 'Dos cestas de dos: el mes entero de una quincenal a 60.');
+        $this->assertSame('30.00', self::of($statements, $ulises)->getTotal(), 'La mensual entera.');
+        $this->assertSame('60.00', self::of($statements, $vera)->getTotal(), 'La tercera cesta no se cobra.');
+        $this->assertSame('30.00', self::of($statements, $wanda)->getTotal(), 'Una cesta de dos.');
+    }
+
+    /**
      * Una cesta más a mitad de mes no se cobra hasta el mes siguiente (el aumento a
-     * mitad va con un ajuste). Una cesta que se deja sin otra a cambio a mitad de mes
-     * se paga entera.
+     * mitad va con un ajuste). Una cesta que se deja sin otra a cambio paga el mes entero.
      */
     public function testUnaCestaDeMasEsperaYUnaQueSeDejaPagaElMesEntero(): void
     {
@@ -471,7 +526,7 @@ class MonthlyFeeCalculatorTest extends TestCase
 
         $this->assertCount(1, self::of($statements, $vera)->getLines());
         $this->assertSame('100.00', self::of($statements, $vera)->getTotal());
-        $this->assertSame('100.00', self::of($statements, $wally)->getTotal(), 'La deja el 14 y paga el mes entero.');
+        $this->assertSame('100.00', self::of($statements, $wally)->getTotal(), 'Se va el 14: paga agosto entero.');
         $this->assertSame('4 de 4 semanas', self::of($statements, $wally)->getLines()[0]->getPartLabel());
     }
 
