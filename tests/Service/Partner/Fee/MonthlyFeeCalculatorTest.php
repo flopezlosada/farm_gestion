@@ -13,6 +13,7 @@ use App\Entity\IssuedInvoice;
 use App\Entity\Partner;
 use App\Entity\PartnerBasketShare;
 use App\Entity\PartnerEvent;
+use App\Entity\PartnerPaymentMethod;
 use App\Entity\PartnerPause;
 use App\Entity\TransportRate;
 use App\Entity\WeeklyBasketGroup;
@@ -674,6 +675,37 @@ class MonthlyFeeCalculatorTest extends TestCase
         $household = self::of($fees->getStatements(), $hogar);
         $this->assertSame([FeeConcept::MembershipUpkeep->value], $concepts($household), 'Un mantenimiento por hogar, aunque Iris no pague su cesta.');
         $this->assertSame('125.00', $household->getTotal(), 'La semanal de Hogar y el mantenimiento; la de Iris, gratis.');
+    }
+
+    /**
+     * En diciembre, con mantenimiento: quien su ficha dice que no paga (convenio, reparto)
+     * no lleva cuotas de socix aunque reciba cesta y sea alta nueva; quien paga, sí.
+     */
+    public function testQuienNoPagaNoLlevaCuotasDeSocix(): void
+    {
+        $dec = ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25'];
+        $weeks = array_map(static fn (string $d): \DateTimeImmutable => new \DateTimeImmutable($d), $dec);
+        $schedule = new FeeSchedule([
+            new FeeRate(FeeConcept::VegBiweekly, '55', new \DateTimeImmutable('2026-01-01'), null),
+            new FeeRate(FeeConcept::MembershipSignup, '25', new \DateTimeImmutable('2026-01-01'), null),
+            new FeeRate(FeeConcept::MembershipUpkeep, '25', new \DateTimeImmutable('2026-01-01'), null),
+        ]);
+        $rsp = self::withIdOn(self::partner('Convenio'), 1);
+        $rsp->setPaymentMethod(PartnerPaymentMethod::NotCharged)->setPaymentNote('Convenio: su cesta la pagan los donantes');
+        $paga = self::withIdOn(self::withMandate(self::partner('Paga')), 2);
+        $shares = [
+            self::share($rsp, BasketShare::ID_BIWEEKLY, start: '2026-11-12'),
+            self::share($paga, BasketShare::ID_BIWEEKLY, start: '2026-11-12'),
+        ];
+        $fees = MonthlyFeeCalculator::compute(new \DateTimeImmutable('2026-12-01'), $weeks, $shares, $schedule, [], [], [], [1, 2]);
+
+        $convenio = self::of($fees->getStatements(), $rsp);
+        $this->assertTrue($convenio->isNotCharged());
+        $this->assertSame([], $convenio->getCharges(), 'Ni inscripción ni mantenimiento.');
+        $this->assertSame([], $convenio->getProblems());
+        $paying = self::of($fees->getStatements(), $paga);
+        $this->assertFalse($paying->isNotCharged());
+        $this->assertCount(2, $paying->getCharges(), 'Quien paga lleva inscripción y mantenimiento.');
     }
 
     /** Pagarla no tiene «hasta»: elegirlo borra la fecha del regalo, y sin regalo no se guarda. */
