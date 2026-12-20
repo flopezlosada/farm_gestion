@@ -42,6 +42,9 @@ final class Version20261220180000 extends AbstractMigration
     }
 
     /**
+     * Sólo vuelve atrás mientras no haya dos remesas del grupo de consumo en el mismo
+     * mes: el índice único antiguo no las admite y el número de orden se pierde.
+     *
      * {@inheritdoc}
      */
     public function down(Schema $schema): void

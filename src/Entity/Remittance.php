@@ -351,13 +351,13 @@ class Remittance
         return $this->kind === self::KIND_BASKET;
     }
 
-    /** Si es la de los pedidos del grupo de consumo. */
     /** El número de orden entre las del mismo tipo y mes: 0, salvo en el grupo de consumo. */
     public function getSequence(): int
     {
         return $this->sequence;
     }
 
+    /** Si es la de los pedidos del grupo de consumo. */
     public function isConsumerGroup(): bool
     {
         return $this->kind === self::KIND_CONSUMER_GROUP;

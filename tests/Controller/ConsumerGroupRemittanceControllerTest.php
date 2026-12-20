@@ -185,8 +185,8 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
         $this->assertNull($this->em()->getRepository(Remittance::class)->findOneBy(['kind' => Remittance::KIND_CONSUMER_GROUP, 'period' => new \DateTimeImmutable('2096-03-01')]), 'Sin confirmar el banco no hay borrador.');
     }
 
-    /** Dos remesas del mismo mes no se pisan: la segunda lleva el número 2 y no recoge lo ya enlazado. */
-    public function testUnaSegundaRemesaDelMesNoCobraLoYaCobrado(): void
+    /** Una ronda ya metida en un borrador no se ofrece otra vez: el pedido no puede ir en dos remesas. */
+    public function testUnaRondaYaPreparadaNoSeOfreceDeNuevo(): void
     {
         $client = $this->createAuthenticatedClient();
         $this->enable(true);
@@ -194,10 +194,12 @@ class ConsumerGroupRemittanceControllerTest extends AbstractAuthenticatedTest
 
         $first = $this->prepare($client, $ana);
         $this->assertSame(1, $first->getSequence());
+        $line = $first->getLines()->first();
+        $this->assertSame(sprintf('GC 209603-1 %s', $line->getMandateReference()), $line->getDebitReference());
 
         $crawler = $client->request('GET', sprintf('/gestion/accounting/remittances/from-consumer-group/new?round=%d', $ana->getRound()->getId()));
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('No hay ningún pedido', $crawler->text(), 'Lo de Ana ya va en el borrador: no se ofrece otra vez.');
+        $this->assertCount(0, $crawler->filter(sprintf('input[name="rounds[]"][value="%d"]', $ana->getRound()->getId())), 'Lo de Ana ya va en el borrador: no se ofrece otra vez.');
     }
 
     public function testEnviarDejaElPedidoEnElReciboEsperandoAlBanco(): void

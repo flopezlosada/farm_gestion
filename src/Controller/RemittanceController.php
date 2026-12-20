@@ -370,7 +370,8 @@ class RemittanceController extends AbstractController
         }
         $period = \DateTimeImmutable::createFromFormat('!Y-m', (string) $request->request->get('period'));
         $roundIds = array_values(array_unique(array_filter(array_map('intval', $request->request->all('rounds')))));
-        if ($period === false || $roundIds === []) {
+        // createFromFormat acepta «2026-13» y lo pasa a enero de 2027: se exige que vuelva igual.
+        if ($period === false || $period->format('Y-m') !== (string) $request->request->get('period') || $roundIds === []) {
             $this->addFlash('warning', 'Elige al menos un pedido y el mes.');
 
             return $back;
@@ -728,6 +729,9 @@ class RemittanceController extends AbstractController
     {
         $latest = [];
         foreach ($statements->findLatestFirst() as $statement) {
+            if (!$statement->getAccount()->isActive()) {
+                continue;
+            }
             $latest[$statement->getAccount()->getId()] ??= $statement;
         }
 
