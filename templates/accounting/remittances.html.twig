@@ -146,9 +146,15 @@
                             </label>
                         </div>
                         <div class="row2">
-                            <label>€ cada uno <input type="text" name="amount" inputmode="decimal" placeholder="0,00" required></label>
+                            <label>€ cada uno <input type="text" name="amount" inputmode="decimal" placeholder="0,00" value="{{ kind == 'membership' and upkeepPrice is not null ? upkeepPrice|replace({'.': ','}) : '' }}" required></label>
                             <label>Concepto <input type="text" name="label" placeholder="opcional"></label>
                         </div>
+                        {% if kind == 'membership' %}
+                            <div class="row2">
+                                <label>Derrama, si va con ella (€) <input type="text" name="levy" inputmode="decimal" placeholder="0,00"></label>
+                            </div>
+                            <p class="acc-lead">Cada hogar paga la cuota de socix dos veces al año, aparte de las cestas. Si hay derrama, se suma en el mismo recibo.</p>
+                        {% endif %}
                         <div class="actions">
                             <button type="submit" class="prl-btn prl-btn--primary"><i class="fa fa-users"></i> Preparar para todxs</button>
                             {% if n.from %}

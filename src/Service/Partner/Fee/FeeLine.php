@@ -19,15 +19,11 @@ use App\Entity\PartnerBasketShare;
  * {@see $weeks} pero no se cobran ({@see $freeWeeks}); las de quien ya se fue sin que
  * nadie decidiera qué hacer se cobran, pero dejan la cuota sin poder pasar
  * ({@see $undecidedWeeks}).
- *
- * El alta a mitad de una semanal o una quincenal paga medio mes ({@see $halfMonth}):
- * {@see $weeks} es 1 y {@see $monthWeeks} 2, sean cuales sean las cestas que recibe.
  */
 final class FeeLine
 {
     /**
      * @param list<FeeConcept> $missing
-     * @param bool $halfMonth Si es el medio mes de un alta a mitad: $weeks y $monthWeeks son mitades, no semanas.
      */
     public function __construct(
         public readonly PartnerBasketShare $share,
@@ -39,15 +35,13 @@ final class FeeLine
         public readonly array $missing,
         public readonly int $freeWeeks = 0,
         public readonly int $undecidedWeeks = 0,
-        public readonly bool $halfMonth = false,
     ) {
     }
 
-    /** Qué parte del mes se cobra, para listados: «medio mes», «2 de 4 semanas» o que no recibe cesta. */
+    /** Qué parte del mes se cobra, para listados: «2 de 4 semanas» o que no recibe cesta. */
     public function getPartLabel(): string
     {
         return match (true) {
-            $this->halfMonth => 'medio mes',
             $this->weeks === 0 => 'este mes no recibe cesta',
             default => sprintf('%d de %d semanas', $this->weeks, $this->monthWeeks),
         };

@@ -3,6 +3,7 @@
 namespace App\Tests\Service\Accounting\Remittance;
 
 use App\Entity\Partner;
+use App\Entity\PartnerPaymentMethod;
 use App\Entity\Remittance;
 use App\Entity\RemittanceLine;
 use App\Service\Accounting\Remittance\FlatRemittance;
@@ -51,6 +52,44 @@ class FlatRemittanceTest extends TestCase
         $this->assertSame('Derrama tractor', $remittance->getLabel());
         $this->assertSame(Remittance::KIND_OTHER, $remittance->getKind());
         $this->assertSame('ANA LÓPEZ GARCÍA', $lines[0]->getDebtorName());
+    }
+
+    /**
+     * Un hogar con dos socixs paga un solo recibo, a nombre de quien lo encabeza, como
+     * las cuotas de cesta; quien paga por transferencia o no paga no entra aunque
+     * tenga el mandato completo.
+     */
+    public function testUnReciboPorHogarYSoloAQuienPagaPorRecibo(): void
+    {
+        $ana = self::partner('Ana', 'CUOTA MENSUAL 200');
+        $pareja = self::partner('Pablo', 'CUOTA MENSUAL 201')->setParent($ana);
+        $bea = self::partner('Bea', 'CUOTA MENSUAL 202')->setPaymentMethod(PartnerPaymentMethod::Transfer);
+        $carla = self::partner('Carla', 'CUOTA MENSUAL 203')->setPaymentMethod(PartnerPaymentMethod::NotCharged);
+
+        $remittance = (new FlatRemittance())->build(
+            Remittance::KIND_MEMBERSHIP,
+            new \DateTimeImmutable('2026-12-01'),
+            'Cuota de socix',
+            '25.00',
+            [$pareja, $ana, $bea, $carla],
+            null,
+        );
+
+        $this->assertSame([$ana], array_map(static fn (RemittanceLine $l): ?Partner => $l->getPartner(), $remittance->getLines()->toArray()));
+        $this->assertSame('25.00', $remittance->getTotal());
+        $this->assertCount(3, (new FlatRemittance())->households([$pareja, $ana, $bea, $carla]));
+    }
+
+    /** Si quien encabeza el hogar está de baja, el hogar no entra aunque haya quien siga activo. */
+    public function testUnHogarCuyaCabezaEstaDeBajaNoSale(): void
+    {
+        $cabeza = self::partner('Cabeza', 'CUOTA MENSUAL 300');
+        $cabeza->setStatus(Partner::STATUS_BAJA);
+        $hijo = self::partner('Hijo', 'CUOTA MENSUAL 301')->setParent($cabeza);
+
+        $remittance = (new FlatRemittance())->build(Remittance::KIND_MEMBERSHIP, new \DateTimeImmutable('2026-12-01'), 'x', '25.00', [$hijo], null);
+
+        $this->assertCount(0, $remittance->getLines());
     }
 
     /**

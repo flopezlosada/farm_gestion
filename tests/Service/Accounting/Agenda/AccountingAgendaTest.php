@@ -40,6 +40,7 @@ use App\Service\Accounting\Invoice\InvoiceQuarter;
 use App\Service\Accounting\IssuedInvoice\IssuedInvoiceBook;
 use App\Service\Accounting\Norma43\BankLineMatcher;
 use App\Service\Accounting\Norma43\Norma43Movement;
+use App\Service\Accounting\Remittance\MembershipFeeSemester;
 use App\Service\Accounting\Remittance\RemittanceChargeWatch;
 use App\Service\Accounting\Remittance\RemittanceCredits;
 use App\Service\ConsumerGroup\ConsumerGroupTransfers;
@@ -719,6 +720,23 @@ class AccountingAgendaTest extends TestCase
         $this->assertSame($one[0]->key(), $three[0]->key());
     }
 
+    /** La cuota de socix del semestre es una tarea desde su mes de aviso y se quita al haber remesa en el semestre. */
+    public function testLaCuotaDeSocixDelSemestreAvisaHastaQueHayRemesa(): void
+    {
+        $semester = [new \DateTimeImmutable('2026-07-01'), new \DateTimeImmutable('2026-12-01')];
+        $items = static fn (AccountingAgenda $agenda): array => array_values(array_filter(
+            $agenda->items(new \DateTimeImmutable('2026-12-21')),
+            static fn (AgendaItem $i): bool => str_starts_with($i->title, 'Pasar la cuota de socix'),
+        ));
+
+        $this->assertSame([], $items($this->agenda()), 'Antes de su mes de aviso no avisa.');
+        $due = $items($this->agenda(membershipSemester: $semester));
+        $this->assertCount(1, $due);
+        $this->assertSame('Pasar la cuota de socix del 2.º semestre', $due[0]->title);
+        $this->assertSame('accounting_remittances', $due[0]->route);
+        $this->assertSame([], $items($this->agenda(membershipSemester: $semester, membershipCovered: true)), 'Con una remesa de cuota de socix en el semestre, importada o no, se quita.');
+    }
+
     /**
      * @param list<ReceivedInvoice>               $received  del trimestre, para la gestoría
      * @param list<ReceivedInvoice>               $open      en la bandeja
@@ -764,6 +782,8 @@ class AccountingAgendaTest extends TestCase
         array $creditMismatches = [],
         array $duplicates = [],
         int $consumerGroupTransfers = 0,
+        ?array $membershipSemester = null,
+        bool $membershipCovered = false,
     ): AccountingAgenda {
         $receivedRepo = $this->createStub(ReceivedInvoiceRepository::class);
         $receivedRepo->method('findOpen')->willReturn($open);
@@ -773,6 +793,7 @@ class AccountingAgendaTest extends TestCase
         $remittances->method('findLatestOfKind')->willReturn($latestRemittance);
         $remittances->method('findOneBy')->willReturn($monthRemittance);
         $remittances->method('firstPeriod')->willReturn($latestRemittance?->getPeriod());
+        $remittances->method('existsBetween')->willReturn($membershipCovered);
         $entries = $this->createStub(AccountEntryRepository::class);
         $entries->method('lastDateByAccount')->willReturn($lastDates);
         $entries->method('findUnpairedTransfers')->willReturn($unpaired);
@@ -816,6 +837,8 @@ class AccountingAgendaTest extends TestCase
 
         $cgTransfers = $this->createStub(ConsumerGroupTransfers::class);
         $cgTransfers->method('countPending')->willReturn($consumerGroupTransfers);
+        $semester = $this->createStub(MembershipFeeSemester::class);
+        $semester->method('dueOn')->willReturn($membershipSemester);
 
         return new AccountingAgenda(
             $receivedRepo,
@@ -837,6 +860,7 @@ class AccountingAgendaTest extends TestCase
             $credits,
             $statements,
             $cgTransfers,
+            $semester,
         );
     }
 

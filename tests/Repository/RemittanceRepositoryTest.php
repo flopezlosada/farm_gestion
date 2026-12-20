@@ -57,6 +57,31 @@ class RemittanceRepositoryTest extends KernelTestCase
     }
 
     /**
+     * Una remesa de cuota de socix cuenta para el semestre sólo si ya se envió o se
+     * importó, y sólo si su mes de cobro cae dentro: un borrador, o una de otro semestre o
+     * de otro tipo, no apagan el aviso.
+     */
+    public function testExisteUnaRemesaDeCuotaDeSocixEnElSemestreSoloSiNoEsBorrador(): void
+    {
+        $draft = new Remittance(Remittance::KIND_MEMBERSHIP, new \DateTimeImmutable('2097-02-01'), 'Borrador', Remittance::SOURCE_APP, null);
+        $this->em()->persist($draft);
+        $this->em()->flush();
+        $first = new \DateTimeImmutable('2097-01-01');
+        $last = new \DateTimeImmutable('2097-06-01');
+
+        $this->assertFalse($this->repo()->existsBetween(Remittance::KIND_MEMBERSHIP, $first, $last), 'Un borrador no se ha pasado.');
+
+        $this->imported('2097-03', ['REPOTEST MENSUAL 1']);
+        $this->assertFalse($this->repo()->existsBetween(Remittance::KIND_MEMBERSHIP, $first, $last), 'Una remesa de cestas no es la cuota de socix.');
+
+        $sent = Remittance::fromImport(Remittance::KIND_MEMBERSHIP, new \DateTimeImmutable('2097-07-01'), 'Julio', 'x.xlsx', [], null);
+        $this->em()->persist($sent);
+        $this->em()->flush();
+        $this->assertFalse($this->repo()->existsBetween(Remittance::KIND_MEMBERSHIP, $first, $last), 'La de julio es del otro semestre.');
+        $this->assertTrue($this->repo()->existsBetween(Remittance::KIND_MEMBERSHIP, new \DateTimeImmutable('2097-07-01'), new \DateTimeImmutable('2097-12-01')));
+    }
+
+    /**
      * El mandato nuevo lleva uno más que el mayor usado, aunque haya huecos y aunque
      * el mayor sea de una remesa vieja: el banco prohíbe reutilizar referencias.
      */

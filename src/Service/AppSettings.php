@@ -169,6 +169,15 @@ class AppSettings
     public const CONSUMER_GROUP_CLOSING_DAYS_BEFORE = 'consumer_group.closing_days_before';
 
     /**
+     * Mes del primer semestre (enero a junio) en que se avisa de pasar la cuota de socix.
+     * Sólo avisa: se puede cobrar en otro mes. La lee {@see \App\Service\Accounting\Remittance\MembershipFeeSemester}.
+     */
+    public const MEMBERSHIP_FEE_FIRST_MONTH = 'membership_fee.first_month';
+
+    /** Lo mismo para el segundo semestre (julio a diciembre). */
+    public const MEMBERSHIP_FEE_SECOND_MONTH = 'membership_fee.second_month';
+
+    /**
      * Aforo FÍSICO de referencia del albergue: número de camas disponibles en la
      * casa. NO es el límite que aplica el guard de ocupación —ese es el aforo
      * OPERATIVO por mes ({@see \App\Entity\HostingCapacity})—, sino el valor que
@@ -1470,6 +1479,24 @@ class AppSettings
             'min' => 0,
             'max' => 50,
             'unit' => 'camas',
+        ],
+        self::MEMBERSHIP_FEE_FIRST_MONTH => [
+            'group' => SettingsTopic::Accounting,
+            'label' => 'Mes del aviso de la cuota de socix (1er semestre)',
+            'help' => 'Mes de enero a junio en que la contabilidad avisa de pasar la cuota de socix del primer semestre. 6 = junio. Es sólo el aviso: la cuota se puede cobrar en otro mes, y el aviso se quita cuando hay una remesa de cuota de socix en el semestre, sea de la app o importada.',
+            'default' => 6,
+            'min' => 1,
+            'max' => 6,
+            'unit' => 'mes',
+        ],
+        self::MEMBERSHIP_FEE_SECOND_MONTH => [
+            'group' => SettingsTopic::Accounting,
+            'label' => 'Mes del aviso de la cuota de socix (2º semestre)',
+            'help' => 'Mes de julio a diciembre en que la contabilidad avisa de pasar la cuota de socix del segundo semestre. 12 = diciembre. Es sólo el aviso: la cuota se puede cobrar en otro mes, y el aviso se quita cuando hay una remesa de cuota de socix en el semestre, sea de la app o importada.',
+            'default' => 12,
+            'min' => 7,
+            'max' => 12,
+            'unit' => 'mes',
         ],
     ];
 

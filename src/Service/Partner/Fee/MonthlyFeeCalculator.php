@@ -28,15 +28,19 @@ use Doctrine\ORM\EntityManagerInterface;
  * programados) y las bajas de los eventos de baja y vuelta de su ficha. Si una tarifa
  * cambia a mitad de mes, cada semana usa la que valía ese día.
  *
+ * Una baja o una pausa surten efecto el día 1 del mes siguiente: quien se va, o se pausa,
+ * paga ese mes entero aunque avise el día 1. Quien vuelve a mitad de mes empieza a pagar
+ * el mes siguiente. La cesta que se deja sin otra a cambio también se paga entera.
+ *
  * Una cesta que empieza después del primer reparto del mes es un CAMBIO si la ficha ya
  * tenía cesta en ese primer reparto, y un ALTA A MITAD si no:
  * - Cambio (de modalidad, de turno o de fecha): ese mes se paga entera la cesta que tenía
  *   al empezarlo, aunque termine antes, y la nueva no paga nada hasta el mes siguiente.
  *   Un aumento a mitad de mes se cobra aparte, con un ajuste.
- * - Alta a mitad: una semanal o una quincenal paga medio mes ({@see FeeLine::$halfMonth}),
- *   aunque en un mes de cinco viernes reciba una cesta de más. Una quincenal cuya primera
- *   cesta es la del segundo viernes no ha perdido ninguna de su turno: paga el mes
- *   entero. Una mensual paga entera si su cesta cae ese mes, y nada si no.
+ * - Alta a mitad: paga las cestas que recibe desde su fecha de alta, cada una a su parte
+ *   del mes (los repartos del mes una semanal, dos una quincenal, uno una mensual), y
+ *   nunca más que el mes: una quincenal que en un mes de cinco viernes recibe una de más
+ *   no la paga. La inscripción va con ese mes.
  * Qué cestas recibe una quincenal o una mensual lo dice el patrón del reparto
  * ({@see WeeklyBasketGenerator::projectForBasket}: modalidad, turno, orden mensual y
  * nodo), sin los cambios puntuales, que no cambian la cuota. Las cestas ya cerradas no
@@ -49,16 +53,17 @@ use Doctrine\ORM\EntityManagerInterface;
  * ha cambiado de grupo da el transporte del grupo nuevo. Lo cobrado de verdad queda en
  * cada remesa enviada.
  *
- * Además, cada hogar paga sus cuotas de socix ({@see FeeCharge}): la de inscripción el
- * mes en que empieza su primera cesta (la más antigua de las que tiene su familia: quien
- * vuelve y conserva una cesta antigua no la paga otra vez) y la de mantenimiento en
- * junio y diciembre, si ese mes tiene alguna cesta que cobrar. Van en el recibo de quien
- * paga la primera cesta del hogar (por id, para que no dependa del orden de la base).
- * Las cestas importadas sin fecha de inicio son de hogares de antes: nunca pagan
- * inscripción. Si la primera cesta empieza después del último reparto de su mes, la
- * inscripción va con el primer reparto, al mes siguiente. Límite conocido: si el mes
- * del primer reparto está entero en pausa, la inscripción no se cobra nunca; no se
- * guarda quién la pagó.
+ * Además, cada hogar paga la cuota de inscripción ({@see FeeCharge}) el mes en que empieza
+ * su primera cesta (la más antigua de las que tiene su familia: quien vuelve y conserva
+ * una cesta antigua no la paga otra vez). Va en el recibo de quien paga la primera cesta
+ * del hogar (por id, para que no dependa del orden de la base). Las cestas importadas sin
+ * fecha de inicio son de hogares de antes: nunca pagan inscripción. Si la primera cesta
+ * empieza después del primer reparto de su mes, la inscripción va con el mes siguiente,
+ * que es cuando empieza a pagar. Límite conocido: si el mes del primer reparto está entero
+ * en pausa, la inscripción no se cobra nunca; no se guarda quién la pagó.
+ * La cuota de mantenimiento NO va aquí: se cobra dos veces al año en su propia remesa
+ * ({@see \App\Entity\Remittance::KIND_MEMBERSHIP}), a todos los hogares socios, lleven
+ * cesta o no.
  *
  * La cesta de quien trabaja en la asociación no se cobra las semanas que trabajaba, ni
  * tras su baja si se decidió regalársela ({@see Worker::basketWeek()}). Si todas las
@@ -159,7 +164,8 @@ class MonthlyFeeCalculator
         }
         $stops = self::stopPeriods($events);
         foreach ($pauses as $pause) {
-            $stops[MonthlyFees::keyOf($pause->getPartner())][] = [$pause->getStartsOn(), $pause->getResumesOn()];
+            $resumes = $pause->getResumesOn();
+            $stops[MonthlyFees::keyOf($pause->getPartner())][] = [self::startOfNextMonth($pause->getStartsOn()), $resumes !== null ? self::monthBoundary($resumes) : null];
         }
         $statements = [];
         $statementFor = static function (Partner $payer) use (&$statements): FeeStatement {
@@ -180,7 +186,7 @@ class MonthlyFeeCalculator
             if ($charge === null || ($charge[0] === [] && !\in_array($household->getId(), $newHouseholds, true))) {
                 continue;
             }
-            $line = self::line($share, $charge[0], $charge[1], $charge[2], $schedule, $workerOf[$own] ?? null);
+            $line = self::line($share, $charge[0], $charge[1], $schedule, $workerOf[$own] ?? null);
             $statement = $statementFor($share->getEffectivePayer()->getFamilyHead());
             $statement->addLine($line);
 
@@ -189,16 +195,16 @@ class MonthlyFeeCalculator
             $households[$key][2] = $households[$key][2] || !$line->isFree();
         }
 
-        // Las cuotas de socix, una vez por hogar, en el recibo de su primera cesta del mes.
-        // Un hogar cuyas cestas del mes son todas de trabajador, gratis, no las paga.
-        // Tampoco las paga quien su ficha dice que no paga.
+        // La inscripción, una vez por hogar, en el recibo de su primera cesta del mes.
+        // Un hogar cuyas cestas del mes son todas de trabajador, gratis, no la paga.
+        // Tampoco la paga quien su ficha dice que no paga.
         foreach ($households as [$household, $statement, $paying]) {
             if (!$paying || $statement->isNotCharged()) {
                 continue;
             }
-            foreach (self::membershipConcepts($month, \in_array($household->getId(), $newHouseholds, true)) as $concept) {
-                $price = $schedule->rateOn($concept, $month)?->getPrice();
-                $statement->addCharge(new FeeCharge($concept, $household, $price !== null ? IssuedInvoice::toCents($price) : null));
+            if (\in_array($household->getId(), $newHouseholds, true)) {
+                $price = $schedule->rateOn(FeeConcept::MembershipSignup, $month)?->getPrice();
+                $statement->addCharge(new FeeCharge(FeeConcept::MembershipSignup, $household, $price !== null ? IssuedInvoice::toCents($price) : null));
             }
         }
         foreach ($adjustments as $adjustment) {
@@ -211,22 +217,8 @@ class MonthlyFeeCalculator
     }
 
     /**
-     * Las cuotas de socix que tocan a un hogar con cesta este mes: la de inscripción si
-     * su primera cesta empieza este mes, la de mantenimiento si es junio o diciembre.
-     *
-     * @return list<FeeConcept>
-     */
-    private static function membershipConcepts(\DateTimeImmutable $month, bool $isNew): array
-    {
-        return array_values(array_filter([
-            $isNew ? FeeConcept::MembershipSignup : null,
-            \in_array((int) $month->format('n'), FeeConcept::UPKEEP_MONTHS, true) ? FeeConcept::MembershipUpkeep : null,
-        ]));
-    }
-
-    /**
      * Qué semanas se cobran de una cesta este mes y entre cuántas partes se reparte la
-     * cuota mensual: [semanas, partes, si es medio mes]. Null si no se cobra nada; sin
+     * cuota mensual: [semanas, partes]. Null si no se cobra nada; sin
      * semanas, un alta que este mes no recibe nada (quien llama decide si deja su línea:
      * sólo para la inscripción).
      *
@@ -236,7 +228,7 @@ class MonthlyFeeCalculator
      * @param bool                                                       $startsAnother Si su ficha empieza otra cesta después del primer reparto.
      * @param list<string>|null                                          $received      Semanas (Y-m-d) en que la recibe, si sale en el patrón del reparto.
      *
-     * @return array{0: list<\DateTimeImmutable>, 1: int, 2: bool}|null
+     * @return array{0: list<\DateTimeImmutable>, 1: int}|null
      */
     private static function charge(PartnerBasketShare $share, array $weeks, array $stops, bool $hadBasket, bool $startsAnother, ?array $received): ?array
     {
@@ -249,10 +241,11 @@ class MonthlyFeeCalculator
         $held = array_filter($weeks, static fn (\DateTimeImmutable $w): bool => self::holds($share, $w) && $running($w));
 
         if (!self::startsLate($share, $weeks)) {
-            // La que tenía al empezar el mes se paga entera si la cambia por otra.
-            $charged = $startsAnother && self::holds($share, $weeks[0]) ? $wholeMonth : array_values($held);
+            // La que tenía al empezar el mes se paga entera si la cambia por otra o la deja.
+            $leaves = $share->getEndDate() !== null && $share->getEndDate()->format('Y-m-d') >= $weeks[0]->format('Y-m-01');
+            $charged = ($startsAnother || $leaves) && self::holds($share, $weeks[0]) ? $wholeMonth : array_values($held);
 
-            return $charged === [] ? null : [$charged, \count($weeks), false];
+            return $charged === [] ? null : [$charged, \count($weeks)];
         }
         if ($hadBasket) {
             return null; // Cambio: la nueva cuenta desde el mes siguiente.
@@ -264,15 +257,15 @@ class MonthlyFeeCalculator
         if ($held === []) {
             return null;
         }
+        // Paga las cestas que recibe, cada una a su parte del mes, y nunca más que el mes:
+        // una quincenal que en un mes de cinco viernes recibe una de más no la paga.
         $perMonth = $share->getBasketShare()?->getDeliveriesPerMonth();
-        $first = array_key_first(array_filter($held, static fn (\DateTimeImmutable $w): bool => $received === null || \in_array($w->format('Y-m-d'), $received, true)));
-        if ($first === null) {
-            return [[], $perMonth ?? \count($weeks), false];
-        }
-        // Una semanal siempre ha perdido alguna; una quincenal, si su turno ya tuvo una antes.
-        $missedOne = $perMonth === null || ($perMonth === 2 && $first >= 2);
+        $parts = $perMonth ?? \count($weeks);
+        // Sin el patrón del reparto (una cesta ya cerrada, que éste no mira) se cuentan todas
+        // las semanas que la tuvo: lo más cercano a lo recibido que se puede saber.
+        $delivered = array_values(array_filter($held, static fn (\DateTimeImmutable $w): bool => $received === null || \in_array($w->format('Y-m-d'), $received, true)));
 
-        return $missedOne ? [[$weeks[$first]], 2, true] : [$wholeMonth, \count($weeks), false];
+        return [\array_slice($delivered, 0, $parts), $parts];
     }
 
     /**
@@ -281,10 +274,9 @@ class MonthlyFeeCalculator
      *
      * @param list<\DateTimeImmutable> $active    Semanas que se cobran (las de {@see self::charge()}).
      * @param int                      $parts     Entre cuántas partes iguales se reparte la cuota mensual.
-     * @param bool                     $halfMonth Si es el medio mes de un alta a mitad.
      * @param Worker|null              $worker    Si la cesta es de alguien que trabaja o trabajó en la asociación.
      */
-    private static function line(PartnerBasketShare $share, array $active, int $parts, bool $halfMonth, FeeSchedule $schedule, ?Worker $worker = null): FeeLine
+    private static function line(PartnerBasketShare $share, array $active, int $parts, FeeSchedule $schedule, ?Worker $worker = null): FeeLine
     {
         // Las semanas gratis cuentan como suyas, pero no se cobran.
         $kinds = array_map(static fn (\DateTimeImmutable $w): ?WorkerBasketWeek => $worker?->basketWeek($w), $active);
@@ -325,7 +317,6 @@ class MonthlyFeeCalculator
             array_values(array_unique(array_filter($missing), \SORT_REGULAR)),
             \count($active) - \count($charged),
             \count(array_keys($kinds, WorkerBasketWeek::Undecided, true)),
-            $halfMonth,
         );
     }
 
@@ -538,9 +529,9 @@ class MonthlyFeeCalculator
             $id = MonthlyFees::keyOf($event->getPartner());
             $day = \DateTimeImmutable::createFromInterface($event->getOccurredAt())->setTime(0, 0);
             if (\in_array($event->getType(), self::STOPS, true)) {
-                $open[$id] ??= $day;
+                $open[$id] ??= self::startOfNextMonth($day);
             } elseif (isset($open[$id])) {
-                $periods[$id][] = [$open[$id], $day];
+                $periods[$id][] = [$open[$id], self::monthBoundary($day)];
                 unset($open[$id]);
             }
         }
@@ -549,5 +540,23 @@ class MonthlyFeeCalculator
         }
 
         return $periods;
+    }
+
+    /**
+     * El día 1 del mes siguiente: cuándo surte efecto una baja o una pausa. Quien se va
+     * paga el mes entero, incluso si avisa el día 1.
+     */
+    private static function startOfNextMonth(\DateTimeImmutable $day): \DateTimeImmutable
+    {
+        return $day->modify('first day of next month');
+    }
+
+    /**
+     * Cuándo surte efecto una vuelta: el mismo día si es día 1 y el día 1 del mes
+     * siguiente si no. Quien vuelve a mitad de mes empieza a pagar el mes siguiente.
+     */
+    private static function monthBoundary(\DateTimeImmutable $day): \DateTimeImmutable
+    {
+        return $day->format('j') === '1' ? $day : $day->modify('first day of next month');
     }
 }

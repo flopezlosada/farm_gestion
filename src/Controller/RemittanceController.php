@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\AccountEntry;
 use App\Entity\BankStatement;
+use App\Entity\FeeConcept;
 use App\Entity\IssuedInvoice;
 use App\Entity\Partner;
 use App\Entity\Remittance;
@@ -13,6 +14,7 @@ use App\Form\RemittanceImportType;
 use App\Form\RemittanceLineType;
 use App\Repository\BankStatementRepository;
 use App\Repository\ConsumerGroupOrderRepository;
+use App\Repository\FeeRateRepository;
 use App\Repository\PartnerRepository;
 use App\Repository\RemittanceRepository;
 use App\Repository\RemittanceReturnRepository;
@@ -86,7 +88,7 @@ class RemittanceController extends AbstractController
 
     /** Todas, y la siguiente que toca preparar de cada tipo. */
     #[Route('', name: 'accounting_remittances', methods: ['GET'])]
-    public function index(RemittanceRepository $remittances): Response
+    public function index(RemittanceRepository $remittances, FeeRateRepository $rates): Response
     {
         $next = [];
         foreach (array_keys($this->kindLabels()) as $kind) {
@@ -105,6 +107,8 @@ class RemittanceController extends AbstractController
             'next' => $next,
             'kindLabels' => $this->kindLabels(),
             'bases' => RemittanceBase::cases(),
+            // El precio vigente de la cuota de mantenimiento, para proponerlo en la remesa de cuota de socix.
+            'upkeepPrice' => $rates->schedule()->rateOn(FeeConcept::MembershipUpkeep, new \DateTimeImmutable('today'))?->getPrice(),
         ]);
     }
 
@@ -241,11 +245,19 @@ class RemittanceController extends AbstractController
 
             return $back;
         }
-        if (preg_match('/^\d{1,5}(\.\d{1,2})?$/', $rawAmount) !== 1 || (float) $rawAmount <= 0) {
+        if (preg_match('/^\d{1,5}(\.\d{1,2})?$/', $rawAmount) !== 1 || IssuedInvoice::toCents($rawAmount) <= 0) {
             $this->addFlash('warning', 'Pon el importe de cada recibo, en euros (por ejemplo 20 o 12,50).');
 
             return $back;
         }
+        // La derrama se puede unir a la cuota de socix: un solo recibo por hogar con las dos.
+        $rawLevy = str_replace(',', '.', trim((string) $request->request->get('levy')));
+        if ($rawLevy !== '' && (preg_match('/^\d{1,5}(\.\d{1,2})?$/', $rawLevy) !== 1 || $kind !== Remittance::KIND_MEMBERSHIP)) {
+            $this->addFlash('warning', 'La derrama se suma a la cuota de socix, en euros (por ejemplo 20 o 12,50).');
+
+            return $back;
+        }
+        $levyCents = $rawLevy !== '' ? IssuedInvoice::toCents($rawLevy) : 0;
         if ($remittances->existsFor($kind, $period)) {
             $this->addFlash('warning', sprintf('Ya hay una remesa de %s de %s.', mb_strtolower(Remittance::KIND_LABELS[$kind]), $period->format('m/Y')));
 
@@ -257,8 +269,9 @@ class RemittanceController extends AbstractController
             RemittanceBase::BasketPayers => array_map(static fn (FeeStatement $s): Partner => $s->payer, $calculator->forMonth($period)->getStatements()),
         };
         $concept = trim((string) $request->request->get('label'));
-        $label = mb_substr($concept !== '' ? $concept : sprintf('%s %s', Remittance::KIND_LABELS[$kind], $period->format('m/Y')), 0, 255);
-        $remittance = $builder->build($kind, Remittance::firstOfMonth($period), $label, number_format((float) $rawAmount, 2, '.', ''), $payers, $this->actor());
+        $defaultLabel = sprintf('%s%s %s', Remittance::KIND_LABELS[$kind], $levyCents > 0 ? ' + derrama' : '', $period->format('m/Y'));
+        $label = mb_substr($concept !== '' ? $concept : $defaultLabel, 0, 255);
+        $remittance = $builder->build($kind, Remittance::firstOfMonth($period), $label, IssuedInvoice::fromCents(IssuedInvoice::toCents($rawAmount) + $levyCents), $payers, $this->actor());
         if ($remittance->getLines()->isEmpty()) {
             $this->addFlash('warning', sprintf('Nadie de «%s» tiene el mandato completo: no hay a quién pasarle el recibo.', $base->label()));
 
@@ -267,8 +280,11 @@ class RemittanceController extends AbstractController
         $em->persist($remittance);
         $em->flush();
 
+        if ($levyCents > 0) {
+            $this->addFlash('info', 'La derrama va sumada en el mismo recibo: cuando entre el abono, el banco lo anotará entero como cuota de mantenimiento. Reparte a mano la parte de la derrama.');
+        }
         $this->addFlash('success', sprintf('Borrador para «%s»: %d recibos (%s €).', $base->label(), $remittance->getLines()->count(), number_format((float) $remittance->getTotal(), 2, ',', '.')));
-        $left = \count(array_unique(array_map(spl_object_id(...), $payers))) - $remittance->getLines()->count();
+        $left = \count($builder->households($payers)) - $remittance->getLines()->count();
         if ($left > 0) {
             $this->addFlash('warning', sprintf('%d %s sin mandato completo y no %s en la remesa.', $left, $left === 1 ? 'persona está' : 'personas están', $left === 1 ? 'va' : 'van'));
         }
