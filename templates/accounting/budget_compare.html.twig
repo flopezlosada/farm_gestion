@@ -63,16 +63,30 @@
         .cmp-table.prl-table .cmp-section > td { padding-top: 12px; }
         .cmp-table .cmp-name a { color: var(--prl-ink-soft, #5a564a); text-decoration: underline; text-decoration-color: var(--prl-line-2, #d8d2c2); text-underline-offset: 2px; }
         .cmp-table .cmp-name a:hover { color: var(--prl-sage-d, #2f4426); text-decoration-color: currentColor; }
+        .cmp-table.prl-table tbody td a.cmp-drill { color: inherit; text-decoration: underline; text-decoration-color: var(--prl-line-2, #d8d2c2); text-underline-offset: 2px; }
+        .cmp-table.prl-table tbody td a.cmp-drill:hover, .cmp-table.prl-table tbody td a.cmp-drill:focus-visible { text-decoration-color: currentColor; }
         .cmp-table tr:not(.acc-group-row) .cmp-real { background: rgba(0, 0, 0, 0.03); }
     </style>
 {% endblock %}
 
-{# Una fila de importes, en euros sin céntimos: aquí se comparan tamaños. #}
-{% macro amounts(name, values, columns, class) %}
+{# Una fila de importes, en euros sin céntimos: aquí se comparan tamaños. Con `filter`,
+   cada cifra lleva a lo que la suma: los movimientos de esos meses si es real, las
+   partidas mes a mes si es de un presupuesto. #}
+{% macro amounts(name, values, columns, class, filter) %}
     <tr class="{{ class }}">
         <td>{{ name }}</td>
         {% for v in values %}
-            <td class="acc-num {{ columns[loop.index0].budget ? '' : 'cmp-real' }} {{ v < 0 ? 'acc-neg' : '' }} {{ v == 0 ? 'zero' : '' }}">{{ v == 0 ? '·' : v|number_format(0, ',', '.') ~ ' €' }}</td>
+            {% set column = columns[loop.index0] %}
+            {% set shown = v == 0 ? '·' : v|number_format(0, ',', '.') ~ ' €' %}
+            <td class="acc-num {{ column.budget ? '' : 'cmp-real' }} {{ v < 0 ? 'acc-neg' : '' }} {{ v == 0 ? 'zero' : '' }}">
+                {%- if filter and v != 0 -%}
+                    <a class="cmp-drill" title="{{ column.budget ? 'Ver las partidas mes a mes' : 'Ver sus movimientos' }}" href="{{ column.budget
+                        ? path('accounting_budget_breakdown', filter|merge({ id: column.budget.id }))
+                        : path('accounting_ledger', filter|merge({ from: column.year ~ '-01-01', to: '%d-%02d-01'|format(column.year, column.throughMonth)|date('Y-m-t') })) }}">{{ shown }}</a>
+                {%- else -%}
+                    {{ shown }}
+                {%- endif -%}
+            </td>
         {% endfor %}
     </tr>
 {% endmacro %}
@@ -188,7 +202,7 @@
                     ]|filter(s => s.rows is not empty) %}
                         <tr class="acc-group-row cmp-section"><td>{{ section.title }}</td><td colspan="{{ columns|length }}"></td></tr>
                         {% for row in section.rows %}
-                            {{ cmp.amounts(row.name|lower|capitalize, row.values, columns, section.class) }}
+                            {{ cmp.amounts(row.name|lower|capitalize, row.values, columns, section.class, row.filter) }}
                         {% endfor %}
                     {% endfor %}
                 </tbody>
@@ -196,6 +210,7 @@
         </div>
 
         <p class="acc-muted" style="margin: 10px 2px; font-size: 12px;">
+            Pulsa una cifra del desglose para ver de dónde sale.
             {% set reals = columns|filter(c => c.budget is null) %}
             {% for real in reals|filter(c => c.throughMonth < 12) %}
                 <b>Ojo:</b> lo real de {{ real.year }} llega hasta {{ months[real.throughMonth]|lower }}, no es el año entero.

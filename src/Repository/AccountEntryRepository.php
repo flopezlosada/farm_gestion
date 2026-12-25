@@ -12,6 +12,7 @@ use App\Entity\ReceivedInvoice;
 use App\Entity\RemittanceReturn;
 use App\Service\Accounting\CashCount\DayBalances;
 use App\Service\Accounting\Duplicate\DuplicateEntryRule;
+use App\Service\Accounting\LoanFlow;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -404,6 +405,10 @@ class AccountEntryRepository extends ServiceEntityRepository
         if (!empty($filters['group'])) {
             $qb->andWhere('c.group = :group')->setParameter('group', $filters['group']);
         }
+        if (!empty($filters['loans'])) {
+            $qb->andWhere('g.kind = :financing')->setParameter('financing', BudgetCategoryGroup::KIND_FINANCING)
+                ->andWhere($filters['loans'] === LoanFlow::Received ? 'e.amount > 0' : 'e.amount < 0');
+        }
         if (!empty($filters['from'])) {
             $qb->andWhere('e.date >= :from')->setParameter('from', $filters['from']);
         }
@@ -419,6 +424,21 @@ class AccountEntryRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Lo que suman todos los apuntes de {@see listingQueryBuilder}, no sólo los de la
+     * página que se ve.
+     *
+     * @param array<string, mixed> $filters los mismos que el listado
+     */
+    public function listingTotal(array $filters): float
+    {
+        return (float) $this->listingQueryBuilder($filters)
+            ->select('COALESCE(SUM(e.amount), 0)')
+            ->resetDQLPart('orderBy')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     /**

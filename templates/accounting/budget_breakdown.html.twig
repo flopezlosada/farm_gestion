@@ -1,0 +1,96 @@
+{# ============================================================
+ # De dónde sale una cifra de un presupuesto: sus partidas, mes a mes. Se llega
+ # pulsando la cifra en «Comparar». Sólo se lee; las cifras se cambian en la rejilla.
+ #
+ # El controller pasa: budget, name (la partida o el grupo), rows
+ # (BudgetComparison::breakdown), notes (null si no se pueden ver) y months (abreviaturas).
+ # ============================================================ #}
+
+{% extends '_layouts/csa_shell.html.twig' %}
+{% import '_macros/csa.html.twig' as csa %}
+
+{% block title %}{{ name|lower|capitalize }} · {{ budget.year }} · {{ budget.name }}{% endblock %}
+
+{% block csa_crumbs %}
+    <a href="{{ path('dashboard') }}">Inicio</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('accounting_index') }}">Contabilidad</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('accounting_budgets') }}">Presupuestos</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('accounting_budget_lines', { id: budget.id }) }}">{{ budget.year }} · {{ budget.shortName }}</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <span class="csa-topbar__crumb-active">{{ name|lower|capitalize }}</span>
+{% endblock %}
+
+{% block more_css %}
+    {{ parent() }}
+    {% include 'partner/_listing_styles.html.twig' %}
+    {% include 'accounting/_styles.html.twig' %}
+    <style>
+        .brk-table.prl-table { table-layout: auto; }
+        .brk-table.prl-table tfoot td, .acc-grid-wrap .brk-table.acc-grid tfoot td:first-child { font-weight: 600; background: #f5f5f4; }
+        .brk-notes { max-width: 75ch; margin: 0; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+    </style>
+{% endblock %}
+
+{# La suma del año, que es la cifra que se ha pulsado, y sus doce meses. Va delante: al
+   final de doce columnas quedaba fuera de la pantalla. #}
+{% macro cells(amounts, total) %}
+    <td class="acc-num acc-total-col {{ total < 0 ? 'acc-neg' : '' }}">{{ total|number_format(2, ',', '.') }} €</td>
+    {% for v in amounts %}
+        <td class="acc-num {{ v < 0 ? 'acc-neg' : '' }} {{ v == 0 ? 'zero' : '' }}">{{ v == 0 ? '·' : v|number_format(2, ',', '.') }}</td>
+    {% endfor %}
+{% endmacro %}
+
+{% block csa_main %}
+{% import _self as brk %}
+<div class="prl">
+
+    {{ csa.page_header(
+        'Presupuesto ' ~ budget.year ~ ' · ' ~ budget.shortName,
+        name|lower|capitalize,
+        'Lo previsto en cada partida, mes a mes.'
+    ) }}
+
+    <div class="prl-toolbar">
+        <div class="spacer"></div>
+        <a href="{{ path('accounting_budget_lines', { id: budget.id }) }}" class="prl-btn"><i class="fa fa-table"></i> Todo el presupuesto</a>
+    </div>
+
+    {% if rows is empty %}
+        <div class="prl-empty">Este presupuesto no prevé nada aquí.</div>
+    {% else %}
+        <div class="prl-table-wrap acc-grid-wrap">
+            <table class="prl-table acc-grid brk-table">
+                <thead>
+                    <tr>
+                        <th>Partida</th>
+                        <th class="acc-num acc-total-col">Año</th>
+                        {% for label in months %}<th class="acc-num">{{ label }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr><td>{{ row.name }}</td>{{ brk.cells(row.months, row.total) }}</tr>
+                    {% endfor %}
+                </tbody>
+                {% if rows|length > 1 %}
+                    <tfoot>
+                        <tr>
+                            <td>Total</td>
+                            {{ brk.cells(months|keys|map(m => rows|reduce((sum, row) => sum + row.months[m], 0)|round(2)), rows|reduce((sum, row) => sum + row.total, 0)|round(2)) }}
+                        </tr>
+                    </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    {% endif %}
+
+    {% if notes %}
+        <div class="acc-section-head" style="margin-top: 24px;"><div><h2 class="acc-subhead">Con qué supuestos se hizo el presupuesto</h2></div></div>
+        <p class="brk-notes">{{ notes|nl2br }}</p>
+    {% endif %}
+
+</div>
+{% endblock %}
