@@ -1,0 +1,211 @@
+{# ============================================================
+ # Comparar: lo real de los años y los presupuestos elegidos, en columnas.
+ #
+ # El controller pasa:
+ #   recentYears      años con apuntes o con presupuestos, desde el pasado, en orden
+ #   olderYears       los de antes, que salen plegados
+ #   realYears        último mes completo de cada año con apuntes (0: ninguno)
+ #   budgetsByYear    los presupuestos de cada año
+ #   selectedReal     años cuya columna real se ha elegido
+ #   selectedBudgets  ids de los presupuestos elegidos
+ #   comparison       BudgetComparison::compare
+ #   months           nombre de cada mes
+ #
+ # Lo real puede llevar menos de doce meses: se dice hasta cuál, al elegirlo y en su
+ # columna, porque al lado hay presupuestos del año entero.
+ # ============================================================ #}
+
+{% extends '_layouts/csa_shell.html.twig' %}
+{% import '_macros/csa.html.twig' as csa %}
+
+{% block title %}Contabilidad · Comparar presupuestos{% endblock %}
+
+{% block csa_crumbs %}
+    <a href="{{ path('dashboard') }}">Inicio</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('accounting_index') }}">Contabilidad</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <a href="{{ path('accounting_budgets') }}">Presupuestos</a>
+    <span class="csa-topbar__crumbs-sep">/</span>
+    <span class="csa-topbar__crumb-active">Comparar</span>
+{% endblock %}
+
+{% block more_css %}
+    {{ parent() }}
+    {% include 'partner/_listing_styles.html.twig' %}
+    {% include 'accounting/_styles.html.twig' %}
+    <style>
+        .cmp-pick { margin: 4px 0 18px; background: var(--prl-surface, #fff); border: 1px solid var(--prl-line, #ebe7dd); border-radius: 8px; }
+        .cmp-pick__years { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px 32px; padding: 18px 20px; }
+        .cmp-pick fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+        .cmp-pick legend { width: 100%; margin: 0 0 6px; padding: 0 0 6px; border: 0; border-bottom: 1px solid var(--prl-line, #ebe7dd); font-family: var(--csa-serif); font-size: 18px; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; color: var(--prl-ink, #1d1c17); }
+        .cmp-pick__opt { display: flex; align-items: baseline; gap: 10px; margin: 0 -8px; padding: 6px 8px; border-radius: 6px; font-size: 13.5px; font-weight: 400; line-height: 1.4; color: var(--prl-ink, #1d1c17); cursor: pointer; }
+        .cmp-pick__opt:hover { background: var(--prl-bg, #fbfaf6); }
+        .cmp-pick__opt input { flex: none; margin: 0; position: relative; top: 2px; accent-color: var(--prl-sage-d, #2f4426); cursor: inherit; }
+        .cmp-pick__opt small { font-size: 12px; color: var(--prl-ink-soft, #5a564a); }
+        .cmp-pick__opt--off { color: var(--prl-ink-soft, #5a564a); cursor: default; }
+        .cmp-pick__opt--off:hover { background: none; }
+        .cmp-pick__older { border-top: 1px solid var(--prl-line, #ebe7dd); }
+        .cmp-pick__older summary { padding: 12px 20px; font-size: 13.5px; color: var(--prl-ink, #1d1c17); cursor: pointer; }
+        .cmp-pick__older summary:hover { color: var(--prl-sage-d, #2f4426); }
+        .cmp-pick__older summary small { font-size: 12px; color: var(--prl-ink-soft, #5a564a); }
+        .cmp-pick__older .cmp-pick__years { padding-top: 6px; }
+        .cmp-pick__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--prl-line, #ebe7dd); font-size: 12.5px; color: var(--prl-ink-soft, #5a564a); }
+        .cmp-table.prl-table { table-layout: auto; font-size: 13px; }
+        .cmp-table.prl-table thead th { vertical-align: bottom; white-space: normal; min-width: 112px; }
+        .cmp-table .cmp-year { display: block; font-size: 14px; color: var(--prl-ink, #1d1c17); }
+        .cmp-table .cmp-name { display: block; letter-spacing: normal; text-transform: none; font-weight: 400; }
+        /* El resumen se distingue por la negrita, no por el tamaño: con cifras de varios
+           tamaños en la misma columna parecían de otro tipo de letra. */
+        .cmp-table.prl-table .cmp-sum > td { padding-top: 9px; padding-bottom: 9px; border-bottom: 0; }
+        .cmp-table.prl-table .cmp-sum--main > td { font-weight: 700; }
+        .cmp-table.prl-table .cmp-sum--result > td { border-top: 2px solid rgba(0, 0, 0, 0.25); }
+        .cmp-table.prl-table .cmp-section > td { padding-top: 12px; }
+        .cmp-table .cmp-name a { color: var(--prl-ink-soft, #5a564a); text-decoration: underline; text-decoration-color: var(--prl-line-2, #d8d2c2); text-underline-offset: 2px; }
+        .cmp-table .cmp-name a:hover { color: var(--prl-sage-d, #2f4426); text-decoration-color: currentColor; }
+        .cmp-table tr:not(.acc-group-row) .cmp-real { background: rgba(0, 0, 0, 0.03); }
+    </style>
+{% endblock %}
+
+{# Una fila de importes, en euros sin céntimos: aquí se comparan tamaños. #}
+{% macro amounts(name, values, columns, class) %}
+    <tr class="{{ class }}">
+        <td>{{ name }}</td>
+        {% for v in values %}
+            <td class="acc-num {{ columns[loop.index0].budget ? '' : 'cmp-real' }} {{ v < 0 ? 'acc-neg' : '' }} {{ v == 0 ? 'zero' : '' }}">{{ v == 0 ? '·' : v|number_format(0, ',', '.') ~ ' €' }}</td>
+        {% endfor %}
+    </tr>
+{% endmacro %}
+
+{# Hasta qué mes llega lo real de un año. #}
+{% macro reach(month, months) %}
+    {%- if month >= 12 %}año entero{% elseif month == 1 %}sólo enero{% else %}enero–{{ months[month]|lower }}{% endif -%}
+{% endmacro %}
+
+{# Las casillas de un año: lo real, si tiene apuntes, y sus presupuestos. #}
+{% macro year_options(y, realYears, budgets, selectedReal, selectedBudgets, months) %}
+    {% import _self as cmp %}
+    <fieldset>
+        <legend>{{ y }}</legend>
+        {% if realYears[y] is defined %}
+            {% set reach = realYears[y] %}
+            <label class="cmp-pick__opt {{ reach ? '' : 'cmp-pick__opt--off' }}">
+                <input type="checkbox" name="real[]" value="{{ y }}" {{ y in selectedReal ? 'checked' }} {{ reach ? '' : 'disabled' }}>
+                <span>Lo real <small>{{ reach ? cmp.reach(reach, months) : 'aún sin ningún mes completo' }}</small></span>
+            </label>
+        {% endif %}
+        {% for b in budgets %}
+            <label class="cmp-pick__opt">
+                <input type="checkbox" name="budgets[]" value="{{ b.id }}" {{ b.id in selectedBudgets ? 'checked' }}>
+                <span>{{ b.shortName }}</span>
+            </label>
+        {% endfor %}
+    </fieldset>
+{% endmacro %}
+
+{% block csa_main %}
+{% import _self as cmp %}
+<div class="prl">
+
+    {{ csa.page_header(
+        'Contabilidad',
+        'Comparar presupuestos',
+        'Ingresos, gastos y caja: lo real de cada año y sus presupuestos.',
+        { help: ['contabilidad', 'anual', 'Ayuda: el presupuesto del año'] }
+    ) }}
+
+    <form method="get" class="cmp-pick">
+        {# Distingue «lo he desmarcado todo» de «acabo de entrar». #}
+        <input type="hidden" name="chosen" value="1">
+        {% if recentYears is empty and olderYears is empty %}
+            <div class="cmp-pick__years acc-muted">Todavía no hay apuntes ni presupuestos.</div>
+        {% endif %}
+        {% if recentYears is not empty %}
+            <div class="cmp-pick__years">
+                {% for y in recentYears %}
+                    {{ cmp.year_options(y, realYears, budgetsByYear[y] ?? [], selectedReal, selectedBudgets, months) }}
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% if olderYears is not empty %}
+            {# Abierto si hay algo marcado dentro: una columna de la tabla no puede tener su
+               casilla escondida. #}
+            {% set olderChosen = olderYears|filter(y => y in selectedReal or (budgetsByYear[y] ?? [])|filter(b => b.id in selectedBudgets) is not empty) %}
+            <details class="cmp-pick__older" {{ olderChosen is empty ? '' : 'open' }}>
+                <summary>Años anteriores <small>{{ olderYears|first }}{{ olderYears|length > 1 ? '–' ~ olderYears|last }}</small></summary>
+                <div class="cmp-pick__years">
+                    {% for y in olderYears|reverse %}
+                        {{ cmp.year_options(y, realYears, budgetsByYear[y] ?? [], selectedReal, selectedBudgets, months) }}
+                    {% endfor %}
+                </div>
+            </details>
+        {% endif %}
+        <div class="cmp-pick__foot">
+            <span>Cada casilla marcada es una columna.</span>
+            <button type="submit" class="prl-btn prl-btn--primary">Comparar</button>
+        </div>
+    </form>
+
+    {% set columns = comparison.columns %}
+    {% if columns is empty %}
+        <div class="prl-empty">No hay nada que comparar: marca arriba al menos una casilla.</div>
+    {% else %}
+        <div class="prl-table-wrap acc-grid-wrap">
+            <table class="prl-table acc-grid cmp-table">
+                <thead>
+                    <tr>
+                        <th></th>
+                        {% for column in columns %}
+                            <th class="acc-num {{ column.budget ? '' : 'cmp-real' }}">
+                                <span class="cmp-year">{{ column.year }}</span>
+                                <span class="cmp-name">
+                                    {% if column.budget %}
+                                        <a href="{{ path('accounting_budget_lines', { id: column.budget.id }) }}">{{ column.budget.shortName }}</a>
+                                    {% else %}
+                                        Real, {{ cmp.reach(column.throughMonth, months) }}
+                                    {% endif %}
+                                </span>
+                            </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {# Primero las cuentas gordas, juntas: es lo que se viene a mirar. #}
+                    {{ cmp.amounts('Caja a 1 de enero', comparison.opening, columns, 'cmp-sum') }}
+                    {{ cmp.amounts('Ingresos', comparison.incomeTotal, columns, 'cmp-sum cmp-sum--main') }}
+                    {{ cmp.amounts('Gastos', comparison.expenseTotal, columns, 'cmp-sum cmp-sum--main') }}
+                    {{ cmp.amounts('Diferencia', comparison.difference, columns, 'cmp-sum cmp-sum--main cmp-sum--result') }}
+                    {{ cmp.amounts('Caja al final', comparison.closing, columns, 'cmp-sum') }}
+                    <tr class="cmp-sum">
+                        <td>Caja en negativo</td>
+                        {% for spells in comparison.inTheRed %}
+                            <td class="acc-num {{ spells ? 'acc-neg' : 'acc-muted' }} {{ columns[loop.index0].budget ? '' : 'cmp-real' }}">{{ spells ? spells|map(s => (s.from == s.to ? months[s.from] : months[s.from] ~ '–' ~ months[s.to])|lower)|join(', ') : 'ningún mes' }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% for section in [
+                        { title: 'Ingresos', rows: comparison.income, class: 'acc-cat-row' },
+                        { title: 'Gastos', rows: comparison.expense, class: 'acc-cat-row' },
+                    ]|filter(s => s.rows is not empty) %}
+                        <tr class="acc-group-row cmp-section"><td>{{ section.title }}</td><td colspan="{{ columns|length }}"></td></tr>
+                        {% for row in section.rows %}
+                            {{ cmp.amounts(row.name|lower|capitalize, row.values, columns, section.class) }}
+                        {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <p class="acc-muted" style="margin: 10px 2px; font-size: 12px;">
+            {% set reals = columns|filter(c => c.budget is null) %}
+            {% for real in reals|filter(c => c.throughMonth < 12) %}
+                <b>Ojo:</b> lo real de {{ real.year }} llega hasta {{ months[real.throughMonth]|lower }}, no es el año entero.
+            {% endfor %}
+            Los gastos incluyen la inversión. Los préstamos recibidos cuentan como ingreso, y sus cuotas, como gasto.
+            {% if reals is not empty %}
+                La caja real es el saldo de las cuentas: también cuenta lo que aún no tiene partida, así que puede no ser la suma exacta.
+            {% endif %}
+        </p>
+    {% endif %}
+
+</div>
+{% endblock %}

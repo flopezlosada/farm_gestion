@@ -11,6 +11,7 @@ use App\Repository\BudgetCategoryRepository;
 use App\Repository\BudgetRepository;
 use App\Repository\PartnerBasketShareRepository;
 use App\Service\Accounting\Amount;
+use App\Service\Accounting\BudgetComparison;
 use App\Service\Accounting\BudgetTracker;
 use App\Service\Accounting\MonthNames;
 use App\Service\Accounting\Scenario\ScenarioLeverReader;
@@ -78,6 +79,56 @@ class BudgetController extends AbstractController
             'basketCost' => $tracker->basketCost($year, $budgets->findReferenceForYear($year), $baskets, 100.0),
             'baskets' => $baskets,
             'committedMonthlyFees' => (float) $fees->basketTotalsFor(new \DateTimeImmutable('today'))->getTotal(),
+        ]);
+    }
+
+    /**
+     * Comparar lo que se elija: lo real de uno o varios años y los presupuestos que se
+     * quieran. Es un GET: la comparación es su enlace. Al entrar desde el menú, sin nada
+     * elegido, salen lo real del último año con algún mes completo, el presupuesto de
+     * referencia de este año y los del siguiente.
+     */
+    #[Route('/compare', name: 'accounting_budget_compare', methods: ['GET'])]
+    public function compare(
+        Request $request,
+        BudgetRepository $budgets,
+        AccountEntryRepository $entries,
+        BudgetComparison $comparison,
+    ): Response {
+        $all = $budgets->findBy([], ['year' => 'ASC', 'id' => 'ASC']);
+        $realYears = $comparison->realYears($entries->findYears(), $entries->bankBookUpTo());
+        $complete = array_filter($realYears);
+
+        $currentYear = (int) date('Y');
+        if ($request->query->has('chosen')) {
+            $wanted = static fn (string $key): array => array_map('intval', array_filter($request->query->all($key), 'is_scalar'));
+            $selectedReal = array_intersect_key($complete, array_flip($wanted('real')));
+            $wantedBudgets = $wanted('budgets');
+            $isSelected = static fn (Budget $budget): bool => \in_array($budget->getId(), $wantedBudgets, true);
+        } else {
+            $reference = $budgets->findReferenceForYear($currentYear);
+            $selectedReal = \array_slice($complete, 0, 1, true);
+            $isSelected = static fn (Budget $budget): bool => $budget === $reference || $budget->getYear() === $currentYear + 1;
+        }
+        $selected = array_values(array_filter($all, $isSelected));
+
+        $budgetsByYear = [];
+        foreach ($all as $budget) {
+            $budgetsByYear[$budget->getYear()][] = $budget;
+        }
+        $years = array_unique([...array_keys($realYears), ...array_keys($budgetsByYear)]);
+        sort($years);
+
+        return $this->render('accounting/budget_compare.html.twig', [
+            // A la vista, desde el año pasado; los de antes, plegados: cada año añade casillas.
+            'recentYears' => array_filter($years, static fn (int $year): bool => $year >= $currentYear - 1),
+            'olderYears' => array_filter($years, static fn (int $year): bool => $year < $currentYear - 1),
+            'realYears' => $realYears,
+            'budgetsByYear' => $budgetsByYear,
+            'selectedReal' => array_keys($selectedReal),
+            'selectedBudgets' => array_map(static fn (Budget $budget): ?int => $budget->getId(), $selected),
+            'comparison' => $comparison->compare($selectedReal, $selected),
+            'months' => MonthNames::LONG,
         ]);
     }
 

@@ -110,6 +110,60 @@ class BudgetInForceControllerTest extends AbstractAuthenticatedTest
         $this->assertNotNull($this->reload($this->revised), 'no se ha borrado');
     }
 
+    /**
+     * Comparar pinta una columna por presupuesto elegido, y sólo ésos. Un año sin apuntes
+     * no ofrece lo real, y pedirlo en el enlace no añade una columna vacía.
+     */
+    public function testCompararPintaLosElegidos(): void
+    {
+        $crawler = $this->browser->request('GET', sprintf(
+            '/gestion/accounting/budgets/compare?chosen=1&real[]=%d&budgets[]=%d',
+            self::YEAR,
+            $this->revised->getId()
+        ));
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('.cmp-table thead .cmp-year'));
+        $this->assertStringContainsString($this->revised->getName(), $crawler->filter('.cmp-table thead')->text());
+        $this->assertSame(
+            ['Caja a 1 de enero', 'Ingresos', 'Gastos', 'Diferencia', 'Caja al final', 'Caja en negativo'],
+            $crawler->filter('.cmp-table .cmp-sum td:first-child')->each(static fn ($cell): string => trim($cell->text())),
+            'El resumen sale entero y en orden, también sin cifras.'
+        );
+        $this->assertCount(1, $crawler->filter('.cmp-pick input[type="checkbox"][checked]'));
+        $this->assertCount(0, $crawler->filter(sprintf('.cmp-pick input[name="real[]"][value="%d"]', self::YEAR)));
+    }
+
+    /**
+     * Los años antiguos van plegados para no llenar la pantalla de casillas, salvo que
+     * haya algo marcado dentro.
+     */
+    public function testCompararPliegaLosAnosAntiguos(): void
+    {
+        $old = $this->em->find(Budget::class, $this->approved->getId());
+        $old->setYear(2001);
+        $this->em->flush();
+
+        $crawler = $this->browser->request('GET', '/gestion/accounting/budgets/compare?chosen=1');
+        $this->assertResponseIsSuccessful();
+        $box = sprintf('input[name="budgets[]"][value="%d"]', $old->getId());
+        $this->assertCount(1, $crawler->filter('details.cmp-pick__older:not([open]) '.$box));
+        $this->assertCount(0, $crawler->filter(sprintf('details.cmp-pick__older input[value="%d"]', $this->revised->getId())), 'El futuro sigue a la vista.');
+
+        $crawler = $this->browser->request('GET', sprintf('/gestion/accounting/budgets/compare?chosen=1&budgets[]=%d', $old->getId()));
+        $this->assertCount(1, $crawler->filter('details.cmp-pick__older[open] '.$box.'[checked]'));
+    }
+
+    /** Desmarcarlos todos no es un error ni vuelve a la selección de entrada. */
+    public function testCompararSinNadaElegido(): void
+    {
+        $crawler = $this->browser->request('GET', '/gestion/accounting/budgets/compare?chosen=1');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('.cmp-table'));
+        $this->assertStringContainsString('No hay nada que comparar', $crawler->filter('.prl')->text());
+    }
+
     private function toggle(Budget $budget): void
     {
         $crawler = $this->browser->request('GET', '/gestion/accounting/budgets/');

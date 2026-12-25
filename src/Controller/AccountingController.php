@@ -933,18 +933,7 @@ class AccountingController extends AbstractController
      */
     private function yearsWithData(BudgetRepository $budgets, AccountEntryRepository $entries): array
     {
-        $years = $budgets->findYears();
-
-        $rows = $entries->createQueryBuilder('e')
-            ->select('DISTINCT YEAR(e.date) AS y')
-            ->orderBy('y', 'DESC')
-            ->getQuery()
-            ->getScalarResult();
-        foreach ($rows as $row) {
-            $years[] = (int) $row['y'];
-        }
-
-        $years = array_values(array_unique($years));
+        $years = array_values(array_unique([...$budgets->findYears(), ...$entries->findYears()]));
         rsort($years);
 
         return $years !== [] ? $years : [(int) date('Y')];
