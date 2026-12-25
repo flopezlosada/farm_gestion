@@ -12,7 +12,7 @@ use App\Service\Accounting\BudgetTracker;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Las cuentas gordas del año: ingresos, gastos, lo que queda y los préstamos aparte.
+ * Las cuentas gordas del año: ingresos, gastos y lo que queda, con los préstamos dentro.
  */
 class BudgetTrackerBalanceTest extends TestCase
 {
@@ -46,11 +46,14 @@ class BudgetTrackerBalanceTest extends TestCase
         $this->assertSame(-15700.25, $balance['expense']['forecast']);
         $this->assertSame(4400.25, $balance['difference']['forecast']);
         $this->assertSame(3900.25, $balance['difference']['actualToDate']);
-        $this->assertNull($balance['loans']);
+        $this->assertSame(0.0, $balance['loansIn']['forecast']);
     }
 
-    /** La inversión sale como gasto; el préstamo no es ingreso y el traspaso no es nada. */
-    public function testInvestmentIsSpendingAndLoansStayApart(): void
+    /**
+     * El préstamo recibido es ingreso; su cuota y la inversión, gasto; el traspaso no es
+     * nada. La diferencia es el mismo resultado que da la tabla por partidas.
+     */
+    public function testLoansCountAsIncomeAndTheirInstalmentsAsSpending(): void
     {
         $balance = $this->balance(
             actual: [
@@ -64,10 +67,24 @@ class BudgetTrackerBalanceTest extends TestCase
             throughMonth: 2,
         );
 
-        $this->assertSame(1000.0, $balance['income']['actualToDate']);
-        $this->assertSame(-3600.0, $balance['expense']['actualToDate']);
-        $this->assertSame(-2600.0, $balance['difference']['actualToDate']);
-        $this->assertSame(4802.1, $balance['loans']['actualToDate']);
+        $this->assertSame(6000.0, $balance['income']['actualToDate']);
+        $this->assertSame(-3797.9, $balance['expense']['actualToDate']);
+        $this->assertSame(2202.1, $balance['difference']['actualToDate']);
+        $this->assertSame(5000.0, $balance['loansIn']['actualToDate']);
+        $this->assertSame(-197.9, $balance['loansOut']['actualToDate']);
+    }
+
+    /** La devolución de una compra es menos gasto, no un ingreso. */
+    public function testRefundLowersSpending(): void
+    {
+        $balance = $this->balance(
+            actual: [self::WAGES => [1 => '-600.00', 2 => '150.00']],
+            budget: [],
+            throughMonth: 2,
+        );
+
+        $this->assertSame(0.0, $balance['income']['actualToDate']);
+        $this->assertSame(-450.0, $balance['expense']['actualToDate']);
     }
 
     /** Un año que no ha empezado es todo previsión: coincide con el presupuesto. */
@@ -91,14 +108,13 @@ class BudgetTrackerBalanceTest extends TestCase
 
         $this->assertSame(0.0, $balance['income']['forecast']);
         $this->assertSame(0.0, $balance['difference']['actualToDate']);
-        $this->assertNull($balance['loans']);
     }
 
     /**
      * @param array<int, array<int, string>> $actual importes por partida y mes
      * @param array<int, array<int, string>> $budget importes por partida y mes
      *
-     * @return array<string, ?array<string, mixed>>
+     * @return array<string, array<string, mixed>>
      */
     private function balance(array $actual, array $budget, int $throughMonth): array
     {

@@ -160,8 +160,8 @@
     {# ============ INGRESOS, GASTOS Y LO QUE QUEDA ============ #}
     {# Las cuentas gordas del año (BudgetTracker::balance). Cada columna sólo sale si
        dice algo: sin ningún mes completo no hay nada real, y sin presupuesto o con el
-       año entero hecho no hay nada que prever. Los préstamos van bajo la diferencia
-       porque no son ingresos: es dinero que hay que devolver. #}
+       año entero hecho no hay nada que prever. Los préstamos van dentro: lo recibido es
+       ingreso y lo devuelto gasto, así la diferencia es el resultado de abajo. #}
     {% set showReal = through > 0 %}
     {% set showForecast = budget and through < 12 %}
     {% if tracked.groups is not empty and (showReal or budget) %}
@@ -176,16 +176,14 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for key, note in { income: '', expense: 'con la inversión', difference: 'ingresos menos gastos', loans: 'recibidos menos devueltos; no son ingresos' } %}
+                    {% for key, note in { income: 'con los préstamos recibidos', expense: 'con la inversión y las cuotas de préstamo', difference: 'ingresos menos gastos' } %}
                         {% set row = tracked.balance[key] %}
-                        {% if row is not null %}
-                            <tr{{ key == 'difference' ? ' class="acc-group-row"' : '' }}>
-                                <td>{{ row.name }}{% if note %} <span class="acc-muted acc-small">{{ note }}</span>{% endif %}</td>
-                                {% if showReal %}<td class="acc-num" data-label="Real">{{ fmt.money(row.actualToDate, key == 'difference') }}</td>{% endif %}
-                                {% if showForecast %}<td class="acc-num" data-label="A 31 dic">{{ fmt.money(row.forecast, key == 'difference') }}</td>{% endif %}
-                                {% if budget %}<td class="acc-num acc-muted" data-label="Presupuesto">{{ fmt.money(row.budgetTotal, key == 'difference') }}</td>{% endif %}
-                            </tr>
-                        {% endif %}
+                        <tr{{ key == 'difference' ? ' class="acc-group-row"' : '' }}>
+                            <td>{{ row.name }}{% if note %} <span class="acc-muted acc-small">{{ note }}</span>{% endif %}</td>
+                            {% if showReal %}<td class="acc-num" data-label="Real">{{ fmt.money(row.actualToDate, key == 'difference') }}</td>{% endif %}
+                            {% if showForecast %}<td class="acc-num" data-label="A 31 dic">{{ fmt.money(row.forecast, key == 'difference') }}</td>{% endif %}
+                            {% if budget %}<td class="acc-num acc-muted" data-label="Presupuesto">{{ fmt.money(row.budgetTotal, key == 'difference') }}</td>{% endif %}
+                        </tr>
                     {% endfor %}
                 </tbody>
             </table>

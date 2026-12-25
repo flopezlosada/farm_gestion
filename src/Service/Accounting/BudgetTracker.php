@@ -60,7 +60,7 @@ class BudgetTracker
      *     groups: array<int, array<string, mixed>>,
      *     totals: array<int, array<string, mixed>>,
      *     result: array<string, mixed>,
-     *     balance: array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loans: ?array<string, mixed>}
+     *     balance: array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loansIn: array<string, mixed>, loansOut: array<string, mixed>}
      * }
      */
     public function track(int $year, ?Budget $budget, ?int $throughMonth = null): array
@@ -135,43 +135,59 @@ class BudgetTracker
             'groups' => $groups,
             'totals' => $totals,
             'result' => $this->row('Resultado', $resultBudget, $resultActual, $throughMonth),
-            'balance' => $this->balance($totals, $throughMonth),
+            'balance' => $this->balance($groups, $throughMonth),
         ];
     }
 
     /**
-     * Cuánto entra, cuánto sale y qué queda. La inversión va con los gastos porque es
-     * dinero que sale igual. Los préstamos van aparte (recibidos menos devueltos): no son
-     * ingresos, y sumados a ellos taparían que la actividad pierde dinero. Es null si el
-     * año no tiene ninguno.
+     * Cuánto entra, cuánto sale y qué queda, contando TODO el dinero que se mueve: en los
+     * gastos van también la inversión y las cuotas de préstamo, y en los ingresos los
+     * préstamos recibidos. Así la diferencia es el resultado del año y no hay que sumarle
+     * nada aparte.
      *
-     * @param array<int, array<string, mixed>> $totals las filas por tipo de {@see track}
+     * En financiación manda el signo de cada partida y mes: lo que entra es un préstamo
+     * recibido (`loansIn`) y lo que sale, una devolución (`loansOut`). En el resto manda
+     * el tipo del grupo: la devolución de una compra es menos gasto, no un ingreso.
      *
-     * @return array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loans: ?array<string, mixed>}
+     * @param array<int, array<string, mixed>> $groups las filas por grupo de {@see track}
+     *
+     * @return array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loansIn: array<string, mixed>, loansOut: array<string, mixed>}
      */
-    private function balance(array $totals, int $throughMonth): array
+    private function balance(array $groups, int $throughMonth): array
     {
-        $sum = function (string $name, int ...$kinds) use ($totals, $throughMonth): array {
-            $budget = $this->emptyMonths();
-            $actual = $this->emptyMonths();
-            foreach (array_intersect_key($totals, array_flip($kinds)) as $total) {
-                for ($m = 1; $m <= 12; ++$m) {
-                    $budget[$m] += $total['budget'][$m];
-                    $actual[$m] += $total['actual'][$m];
+        $empty = ['budget' => $this->emptyMonths(), 'actual' => $this->emptyMonths()];
+        $sums = ['income' => $empty, 'expense' => $empty, 'difference' => $empty, 'loansIn' => $empty, 'loansOut' => $empty];
+
+        foreach ($groups as $group) {
+            $isLoan = $group['kind'] === BudgetCategoryGroup::KIND_FINANCING;
+            foreach ($group['categories'] as $category) {
+                foreach (['budget', 'actual'] as $column) {
+                    foreach ($category[$column] as $month => $amount) {
+                        $comesIn = $isLoan ? $amount > 0 : $group['kind'] === BudgetCategoryGroup::KIND_INCOME;
+                        $sums[$comesIn ? 'income' : 'expense'][$column][$month] += $amount;
+                        $sums['difference'][$column][$month] += $amount;
+                        if ($isLoan) {
+                            $sums[$comesIn ? 'loansIn' : 'loansOut'][$column][$month] += $amount;
+                        }
+                    }
                 }
             }
+        }
 
-            return $this->row($name, $budget, $actual, $throughMonth);
-        };
-
-        return [
-            'income' => $sum('Ingresos', BudgetCategoryGroup::KIND_INCOME),
-            'expense' => $sum('Gastos', BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT),
-            'difference' => $sum('Diferencia', BudgetCategoryGroup::KIND_INCOME, BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT),
-            'loans' => isset($totals[BudgetCategoryGroup::KIND_FINANCING])
-                ? $sum('Préstamos', BudgetCategoryGroup::KIND_FINANCING)
-                : null,
+        $names = [
+            'income' => 'Ingresos',
+            'expense' => 'Gastos',
+            'difference' => 'Diferencia',
+            'loansIn' => 'Préstamos recibidos',
+            'loansOut' => 'Cuotas de préstamo',
         ];
+
+        $rows = [];
+        foreach ($sums as $key => $sum) {
+            $rows[$key] = $this->row($names[$key], $sum['budget'], $sum['actual'], $throughMonth);
+        }
+
+        return $rows;
     }
 
     /**
