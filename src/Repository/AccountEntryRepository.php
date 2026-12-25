@@ -177,6 +177,20 @@ class AccountEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Años con algún apunte, del más reciente al más antiguo.
+     *
+     * @return int[]
+     */
+    public function findYears(): array
+    {
+        return array_map('intval', $this->createQueryBuilder('e')
+            ->select('DISTINCT YEAR(e.date) AS y')
+            ->orderBy('y', 'DESC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
      * Hasta dónde está al día el libro de los bancos: el último apunte de la cuenta
      * bancaria abierta que va más atrasada. Las cajas de efectivo no cuentan (se
      * apuntan a su ritmo) ni las cuentas sin ningún apunte (no se usan). Null si

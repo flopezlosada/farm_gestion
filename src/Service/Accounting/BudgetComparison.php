@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Service\Accounting;
+
+use App\Entity\Budget;
+use App\Entity\BudgetCategoryGroup;
+use App\Repository\BudgetCategoryGroupRepository;
+
+/**
+ * Varios presupuestos y lo real de un año, en columnas y con las mismas filas: de qué
+ * caja se parte, qué entra, qué sale y con cuánto se acaba.
+ *
+ * Los ingresos van por partida y los gastos por grupo: de los ingresos interesa cuáles
+ * cuenta cada presupuesto, y de los gastos cuánto se lleva cada bloque.
+ */
+class BudgetComparison
+{
+    private const SPENDING_KINDS = [BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT];
+
+    public function __construct(
+        private readonly BudgetTracker $tracker,
+        private readonly BudgetCategoryGroupRepository $groups,
+    ) {
+    }
+
+    /**
+     * La tabla: la columna real primero (si ese año tiene algún mes completo) y después
+     * una por presupuesto. Cada lista de importes sigue el orden de `columns`.
+     *
+     * `loans` es null si ninguna columna tiene préstamos. `runsOut` es el primer mes que
+     * cierra con la caja en negativo, o null si no llega a faltar dinero.
+     *
+     * @param int      $realThroughMonth hasta qué mes cuenta lo real; 0 si no hay ninguno completo
+     * @param Budget[] $budgets
+     *
+     * @return array{
+     *     columns: list<array{year: int, budget: ?Budget, throughMonth: ?int}>,
+     *     opening: list<float>,
+     *     income: list<array{name: string, values: list<float>}>,
+     *     incomeTotal: list<float>,
+     *     expense: list<array{name: string, values: list<float>}>,
+     *     expenseTotal: list<float>,
+     *     difference: list<float>,
+     *     loans: ?list<float>,
+     *     closing: list<float>,
+     *     runsOut: list<?int>
+     * }
+     */
+    public function compare(int $realYear, int $realThroughMonth, array $budgets): array
+    {
+        $columns = array_map($this->budgetColumn(...), array_values($budgets));
+        if ($realThroughMonth > 0) {
+            array_unshift($columns, $this->realColumn($realYear, $realThroughMonth));
+        }
+
+        $pick = static fn (string $key): array => array_column($columns, $key);
+        $loans = $pick('loans');
+
+        return [
+            'columns' => $pick('head'),
+            'opening' => $pick('opening'),
+            'income' => $this->rows($this->incomeNames(), $pick('income')),
+            'incomeTotal' => $pick('incomeTotal'),
+            'expense' => $this->rows($this->expenseNames(), $pick('expense')),
+            'expenseTotal' => $pick('expenseTotal'),
+            'difference' => $pick('difference'),
+            'loans' => array_filter($loans) === [] ? null : $loans,
+            'closing' => $pick('closing'),
+            'runsOut' => $pick('runsOut'),
+        ];
+    }
+
+    /**
+     * Lo real de un año hasta su último mes completo: la caja con que «acaba» es la que
+     * había en las cuentas al cerrar ese mes.
+     *
+     * @return array<string, mixed>
+     */
+    private function realColumn(int $year, int $throughMonth): array
+    {
+        return $this->column(
+            ['year' => $year, 'budget' => null, 'throughMonth' => $throughMonth],
+            $this->tracker->track($year, null, $throughMonth),
+            $this->tracker->cashFlow($year, null, $throughMonth),
+            'actualToDate',
+            $throughMonth,
+        );
+    }
+
+    /**
+     * Un presupuesto entero, de enero a diciembre, sin mezclarlo con lo que ya haya
+     * pasado: por eso todo él se cuenta como previsión.
+     *
+     * @return array<string, mixed>
+     */
+    private function budgetColumn(Budget $budget): array
+    {
+        $year = (int) $budget->getYear();
+
+        return $this->column(
+            ['year' => $year, 'budget' => $budget, 'throughMonth' => null],
+            $this->tracker->track($year, $budget, 0),
+            $this->tracker->cashFlow($year, $budget, 0),
+            'budgetTotal',
+            12,
+        );
+    }
+
+    /**
+     * Las cifras de una columna, sacadas de las filas de {@see BudgetTracker::track}.
+     *
+     * @param array{year: int, budget: ?Budget, throughMonth: ?int} $head
+     * @param array<string, mixed>                                  $tracked
+     * @param array<string, mixed>                                  $cash
+     * @param string                                                $amount    qué importe de cada fila se lee
+     * @param int                                                   $lastMonth último mes que cuenta en la caja
+     *
+     * @return array<string, mixed>
+     */
+    private function column(array $head, array $tracked, array $cash, string $amount, int $lastMonth): array
+    {
+        $income = array_filter($tracked['groups'], static fn (array $group): bool => $group['kind'] === BudgetCategoryGroup::KIND_INCOME);
+        $expense = array_filter($tracked['groups'], static fn (array $group): bool => \in_array($group['kind'], self::SPENDING_KINDS, true));
+        $months = \array_slice($cash['months'], 0, $lastMonth);
+        $inTheRed = array_filter($months, static fn (array $month): bool => $month['cumulative'] < 0);
+        $balance = $tracked['balance'];
+
+        return [
+            'head' => $head,
+            'opening' => $cash['opening'],
+            'income' => array_column(array_merge(...array_column($income, 'categories')), $amount, 'id'),
+            'incomeTotal' => $balance['income'][$amount],
+            'expense' => array_column($expense, $amount, 'id'),
+            'expenseTotal' => $balance['expense'][$amount],
+            'difference' => $balance['difference'][$amount],
+            'loans' => $balance['loans'][$amount] ?? 0.0,
+            'closing' => $months[$lastMonth - 1]['cumulative'],
+            'runsOut' => $inTheRed === [] ? null : reset($inTheRed)['month'],
+        ];
+    }
+
+    /**
+     * Las filas de un bloque, en el orden del catálogo y con un importe por columna. La
+     * que está a cero en todas no se pinta.
+     *
+     * @param array<int, string>             $names   nombre de cada partida o grupo, por id
+     * @param list<array<int, float>>        $amounts importes por id, una lista por columna
+     *
+     * @return list<array{name: string, values: list<float>}>
+     */
+    private function rows(array $names, array $amounts): array
+    {
+        $rows = [];
+        foreach ($names as $id => $name) {
+            $values = array_map(static fn (array $column): float => $column[$id] ?? 0.0, $amounts);
+            if (array_filter($values) !== []) {
+                $rows[] = ['name' => $name, 'values' => $values];
+            }
+        }
+
+        return $rows;
+    }
+
+    /** @return array<int, string> las partidas de ingresos, por id y en orden */
+    private function incomeNames(): array
+    {
+        $names = [];
+        foreach ($this->groups->findAllWithCategories() as $group) {
+            if ($group->getKind() !== BudgetCategoryGroup::KIND_INCOME) {
+                continue;
+            }
+            foreach ($group->getCategories() as $category) {
+                $names[(int) $category->getId()] = $category->getName();
+            }
+        }
+
+        return $names;
+    }
+
+    /** @return array<int, string> los grupos de gasto e inversión, por id y en orden */
+    private function expenseNames(): array
+    {
+        $names = [];
+        foreach ($this->groups->findAllWithCategories() as $group) {
+            if (\in_array($group->getKind(), self::SPENDING_KINDS, true)) {
+                $names[(int) $group->getId()] = $group->getName();
+            }
+        }
+
+        return $names;
+    }
+}

@@ -110,6 +110,35 @@ class BudgetInForceControllerTest extends AbstractAuthenticatedTest
         $this->assertNotNull($this->reload($this->revised), 'no se ha borrado');
     }
 
+    /**
+     * Comparar pinta una columna por presupuesto elegido, y sólo ésos. Un año al que el
+     * libro no ha llegado no tiene columna real, y lo dice.
+     */
+    public function testCompararPintaLosElegidos(): void
+    {
+        $crawler = $this->browser->request('GET', sprintf(
+            '/gestion/accounting/budgets/compare?year=%d&budgets[]=%d',
+            self::YEAR,
+            $this->revised->getId()
+        ));
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('.cmp-table thead a'));
+        $this->assertStringContainsString($this->revised->getName(), $crawler->filter('.cmp-table thead')->text());
+        $this->assertCount(1, $crawler->filter('.cmp-pick input[type="checkbox"][checked]'));
+        $this->assertStringContainsString('no hay columna real', $crawler->filter('.prl')->text());
+    }
+
+    /** Desmarcarlos todos no es un error ni vuelve a la selección de entrada. */
+    public function testCompararSinNadaElegido(): void
+    {
+        $crawler = $this->browser->request('GET', sprintf('/gestion/accounting/budgets/compare?year=%d', self::YEAR));
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('.cmp-table'));
+        $this->assertStringContainsString('No hay nada que comparar', $crawler->filter('.prl')->text());
+    }
+
     private function toggle(Budget $budget): void
     {
         $crawler = $this->browser->request('GET', '/gestion/accounting/budgets/');

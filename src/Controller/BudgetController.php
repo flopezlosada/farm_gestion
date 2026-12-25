@@ -11,6 +11,7 @@ use App\Repository\BudgetCategoryRepository;
 use App\Repository\BudgetRepository;
 use App\Repository\PartnerBasketShareRepository;
 use App\Service\Accounting\Amount;
+use App\Service\Accounting\BudgetComparison;
 use App\Service\Accounting\BudgetTracker;
 use App\Service\Accounting\MonthNames;
 use App\Service\Accounting\Scenario\ScenarioLeverReader;
@@ -78,6 +79,43 @@ class BudgetController extends AbstractController
             'basketCost' => $tracker->basketCost($year, $budgets->findReferenceForYear($year), $baskets, 100.0),
             'baskets' => $baskets,
             'committedMonthlyFees' => (float) $fees->basketTotalsFor(new \DateTimeImmutable('today'))->getTotal(),
+        ]);
+    }
+
+    /**
+     * Comparar presupuestos entre sí y con lo real de un año. Es un GET: la comparación
+     * es su enlace. Al entrar desde el menú, sin nada elegido, salen el de referencia de
+     * este año y los del siguiente, que son los que se discuten a la vez.
+     */
+    #[Route('/compare', name: 'accounting_budget_compare', methods: ['GET'])]
+    public function compare(
+        Request $request,
+        BudgetRepository $budgets,
+        AccountEntryRepository $entries,
+        BudgetTracker $tracker,
+        BudgetComparison $comparison,
+    ): Response {
+        $currentYear = (int) date('Y');
+        $year = $request->query->getInt('year') ?: $currentYear;
+        $all = $budgets->findBy([], ['year' => 'ASC', 'id' => 'ASC']);
+
+        $isFirstVisit = !$request->query->has('year') && !$request->query->has('budgets');
+        $reference = $budgets->findReferenceForYear($currentYear);
+        $wanted = array_map('intval', array_filter($request->query->all('budgets'), 'is_scalar'));
+        $selected = array_values(array_filter($all, static fn (Budget $budget): bool => $isFirstVisit
+            ? $budget === $reference || $budget->getYear() === $currentYear + 1
+            : \in_array($budget->getId(), $wanted, true)));
+
+        $years = array_values(array_unique([$year, $currentYear, ...$entries->findYears()]));
+        rsort($years);
+
+        return $this->render('accounting/budget_compare.html.twig', [
+            'year' => $year,
+            'years' => $years,
+            'budgets' => $all,
+            'selected' => array_map(static fn (Budget $budget): ?int => $budget->getId(), $selected),
+            'comparison' => $comparison->compare($year, $tracker->lastCompleteMonth($year, $entries->bankBookUpTo()), $selected),
+            'months' => MonthNames::LONG,
         ]);
     }
 

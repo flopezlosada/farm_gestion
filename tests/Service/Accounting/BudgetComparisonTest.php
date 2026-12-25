@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Tests\Service\Accounting;
+
+use App\Entity\Budget;
+use App\Entity\BudgetCategory;
+use App\Entity\BudgetCategoryGroup;
+use App\Repository\AccountEntryRepository;
+use App\Repository\BudgetCategoryGroupRepository;
+use App\Repository\BudgetLineRepository;
+use App\Service\Accounting\BudgetComparison;
+use App\Service\Accounting\BudgetTracker;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Lo real y varios presupuestos en columnas, con las mismas filas.
+ */
+class BudgetComparisonTest extends TestCase
+{
+    private const FEES = 1;
+    private const EGGS = 2;
+    private const WAGES = 3;
+    private const LOAN = 4;
+
+    /** Un año que siempre está por empezar: su caja inicial es la tecleada. */
+    private int $nextYear;
+
+    protected function setUp(): void
+    {
+        $this->nextYear = (int) date('Y') + 1;
+    }
+
+    /**
+     * La columna real corta en su último mes completo, también la caja: diciembre, a
+     * medias, no entra.
+     */
+    public function testRealColumnStopsAtTheLastCompleteMonth(): void
+    {
+        $cash = [0 => 39064.47] + array_fill(1, 10, 20000.0) + [11 => 8716.0, 12 => 15000.0];
+        $table = $this->comparison(
+            actual: [self::FEES => [11 => '7100.50', 12 => '7399.80'], self::WAGES => [11 => '-5200.25']],
+            cash: $cash,
+        )->compare(2026, 11, []);
+
+        $this->assertSame([['year' => 2026, 'budget' => null, 'throughMonth' => 11]], $table['columns']);
+        $this->assertSame([39064.47], $table['opening']);
+        $this->assertSame([7100.5], $table['incomeTotal']);
+        $this->assertSame([-5200.25], $table['expenseTotal']);
+        $this->assertSame([8716.0], $table['closing']);
+        $this->assertSame([null], $table['runsOut']);
+        $this->assertNull($table['loans']);
+    }
+
+    /**
+     * Cada presupuesto parte de su caja y dice en qué mes se queda sin dinero. Una
+     * partida que sólo tiene uno sale en los dos, a cero en el otro.
+     */
+    public function testBudgetsShareRowsAndTellWhenMoneyRunsOut(): void
+    {
+        $short = $this->budget('Se quedan dos', '3000.00');
+        $long = $this->budget('Se queda una', '12720.00');
+        $table = $this->comparison(budgets: [
+            [$short, [
+                self::FEES => array_fill(1, 12, '5000.00'),
+                self::WAGES => array_fill(1, 12, '-6000.00'),
+            ]],
+            [$long, [
+                self::FEES => array_fill(1, 12, '5000.00'),
+                self::EGGS => [1 => '150.00'],
+                self::WAGES => array_fill(1, 12, '-5000.00'),
+                self::LOAN => array_fill(1, 12, '-197.90'),
+            ]],
+        ])->compare($this->nextYear, 0, [$short, $long]);
+
+        $this->assertSame([$short, $long], array_column($table['columns'], 'budget'), 'Sin mes completo no hay columna real.');
+        $this->assertSame([
+            ['name' => 'Cuotas', 'values' => [60000.0, 60000.0]],
+            ['name' => 'Huevos', 'values' => [0.0, 150.0]],
+        ], $table['income']);
+        $this->assertSame([['name' => 'SUELDOS', 'values' => [-72000.0, -60000.0]]], $table['expense']);
+        $this->assertSame([-12000.0, 150.0], $table['difference']);
+        $this->assertSame([0.0, -2374.8], $table['loans']);
+        $this->assertSame([-9000.0, 10495.2], $table['closing']);
+        $this->assertSame([4, null], $table['runsOut'], 'Con la caja a cero en marzo aún no falta dinero.');
+    }
+
+    /** Un presupuesto recién creado, sin cifras, acaba con la caja con que empieza. */
+    public function testEmptyBudgetKeepsItsOpeningCash(): void
+    {
+        $budget = $this->budget('Vacío', '500.00');
+        $table = $this->comparison()->compare($this->nextYear, 0, [$budget]);
+
+        $this->assertSame([], $table['income']);
+        $this->assertSame([0.0], $table['difference']);
+        $this->assertSame([500.0], $table['closing']);
+    }
+
+    /** Sin nada elegido ni meses completos no hay columnas, y no es un error. */
+    public function testNothingToCompare(): void
+    {
+        $this->assertSame([], $this->comparison()->compare($this->nextYear, 0, [])['columns']);
+    }
+
+    /** Un presupuesto del año que viene con su caja inicial. */
+    private function budget(string $name, string $openingCash): Budget
+    {
+        return (new Budget())->setYear($this->nextYear)->setName($name)->setOpeningCash($openingCash);
+    }
+
+    /**
+     * @param array<int, array<int, string>>                          $actual  importes reales por partida y mes
+     * @param ?array<int, float>                                      $cash    saldo de las cuentas al cerrar cada mes
+     * @param list<array{0: Budget, 1: array<int, array<int, string>>}> $budgets cifras de cada presupuesto
+     */
+    private function comparison(array $actual = [], ?array $cash = null, array $budgets = []): BudgetComparison
+    {
+        $entries = $this->createMock(AccountEntryRepository::class);
+        $entries->method('totalsByCategoryAndMonth')->willReturn($actual);
+        $entries->method('cashByMonthEnd')->willReturn($cash);
+        $lines = $this->createMock(BudgetLineRepository::class);
+        $lines->method('totalsByCategoryAndMonth')->willReturnCallback(static function (Budget $budget) use ($budgets): array {
+            foreach ($budgets as [$candidate, $amounts]) {
+                if ($candidate === $budget) {
+                    return $amounts;
+                }
+            }
+
+            return [];
+        });
+        $groups = $this->createMock(BudgetCategoryGroupRepository::class);
+        $groups->method('findAllWithCategories')->willReturn([
+            $this->group(10, 'INGRESOS', BudgetCategoryGroup::KIND_INCOME, [self::FEES => 'Cuotas', self::EGGS => 'Huevos']),
+            $this->group(20, 'SUELDOS', BudgetCategoryGroup::KIND_EXPENSE, [self::WAGES => 'Nóminas']),
+            $this->group(30, 'PRÉSTAMOS', BudgetCategoryGroup::KIND_FINANCING, [self::LOAN => 'Banco']),
+        ]);
+
+        return new BudgetComparison(new BudgetTracker($entries, $lines, $groups), $groups);
+    }
+
+    /** @param array<int, string> $categories nombre de cada partida, por id */
+    private function group(int $id, string $name, int $kind, array $categories): BudgetCategoryGroup
+    {
+        $group = (new BudgetCategoryGroup())->setName($name)->setKind($kind);
+        (new \ReflectionProperty(BudgetCategoryGroup::class, 'id'))->setValue($group, $id);
+        foreach ($categories as $categoryId => $categoryName) {
+            $category = (new BudgetCategory())->setName($categoryName);
+            (new \ReflectionProperty(BudgetCategory::class, 'id'))->setValue($category, $categoryId);
+            $group->getCategories()->add($category);
+        }
+
+        return $group;
+    }
+}
