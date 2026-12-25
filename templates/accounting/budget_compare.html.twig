@@ -49,6 +49,13 @@
         .cmp-table.prl-table thead th { vertical-align: bottom; white-space: normal; min-width: 112px; }
         .cmp-table .cmp-year { display: block; font-size: 14px; color: var(--prl-ink, #1d1c17); }
         .cmp-table .cmp-name { display: block; letter-spacing: normal; text-transform: none; font-weight: 400; }
+        /* El resumen, más grande que el desglose. En rojo sólo lo que avisa de algo: una
+           diferencia o una caja negativas. Los gastos siempre lo son y no van en rojo. */
+        .cmp-table.prl-table .cmp-sum > td { padding-top: 9px; padding-bottom: 9px; font-size: 13.5px; border-bottom: 0; }
+        .cmp-table.prl-table .cmp-sum--main > td { font-size: 16px; font-weight: 600; }
+        .cmp-table.prl-table .cmp-sum--result > td { border-top: 2px solid rgba(0, 0, 0, 0.25); }
+        .cmp-table.prl-table .cmp-out > td.acc-neg { color: var(--prl-ink, #1d1c17); }
+        .cmp-table.prl-table .cmp-section > td { padding-top: 12px; }
         .cmp-table .cmp-name a { color: var(--prl-ink-soft, #5a564a); text-decoration: underline; text-decoration-color: var(--prl-line-2, #d8d2c2); text-underline-offset: 2px; }
         .cmp-table .cmp-name a:hover { color: var(--prl-sage-d, #2f4426); text-decoration-color: currentColor; }
         .cmp-table tr:not(.acc-group-row) .cmp-real { background: rgba(0, 0, 0, 0.03); }
@@ -136,23 +143,27 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {{ cmp.amounts('Caja a 1 de enero', comparison.opening, columns, 'acc-group-row') }}
-                    {% for row in comparison.income %}
-                        {{ cmp.amounts(row.name, row.values, columns, 'acc-cat-row') }}
-                    {% endfor %}
-                    {{ cmp.amounts('Total ingresos', comparison.incomeTotal, columns, 'acc-group-row') }}
-                    {% for row in comparison.expense %}
-                        {{ cmp.amounts(row.name|lower|capitalize, row.values, columns, 'acc-cat-row') }}
-                    {% endfor %}
-                    {{ cmp.amounts('Total gastos', comparison.expenseTotal, columns, 'acc-group-row') }}
-                    {{ cmp.amounts('Diferencia', comparison.difference, columns, 'acc-group-row acc-result-row') }}
-                    {{ cmp.amounts('Caja al final', comparison.closing, columns, 'acc-group-row') }}
-                    <tr class="acc-group-row">
+                    {# Primero las cuentas gordas, juntas: es lo que se viene a mirar. #}
+                    {{ cmp.amounts('Caja a 1 de enero', comparison.opening, columns, 'cmp-sum') }}
+                    {{ cmp.amounts('Ingresos', comparison.incomeTotal, columns, 'cmp-sum cmp-sum--main') }}
+                    {{ cmp.amounts('Gastos', comparison.expenseTotal, columns, 'cmp-sum cmp-sum--main cmp-out') }}
+                    {{ cmp.amounts('Diferencia', comparison.difference, columns, 'cmp-sum cmp-sum--main cmp-sum--result') }}
+                    {{ cmp.amounts('Caja al final', comparison.closing, columns, 'cmp-sum') }}
+                    <tr class="cmp-sum">
                         <td>Se acaba el dinero en</td>
                         {% for month in comparison.runsOut %}
                             <td class="acc-num {{ month ? 'acc-neg' : 'acc-muted' }} {{ columns[loop.index0].budget ? '' : 'cmp-real' }}">{{ month ? months[month]|lower : 'no se acaba' }}</td>
                         {% endfor %}
                     </tr>
+                    {% for section in [
+                        { title: 'De dónde entra', rows: comparison.income, class: 'acc-cat-row' },
+                        { title: 'En qué se gasta', rows: comparison.expense, class: 'acc-cat-row cmp-out' },
+                    ]|filter(s => s.rows is not empty) %}
+                        <tr class="acc-group-row cmp-section"><td>{{ section.title }}</td><td colspan="{{ columns|length }}"></td></tr>
+                        {% for row in section.rows %}
+                            {{ cmp.amounts(row.name|lower|capitalize, row.values, columns, section.class) }}
+                        {% endfor %}
+                    {% endfor %}
                 </tbody>
             </table>
         </div>

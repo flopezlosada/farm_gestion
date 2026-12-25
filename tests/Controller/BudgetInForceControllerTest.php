@@ -125,6 +125,11 @@ class BudgetInForceControllerTest extends AbstractAuthenticatedTest
         $this->assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('.cmp-table thead .cmp-year'));
         $this->assertStringContainsString($this->revised->getName(), $crawler->filter('.cmp-table thead')->text());
+        $this->assertSame(
+            ['Caja a 1 de enero', 'Ingresos', 'Gastos', 'Diferencia', 'Caja al final', 'Se acaba el dinero en'],
+            $crawler->filter('.cmp-table .cmp-sum td:first-child')->each(static fn ($cell): string => trim($cell->text())),
+            'El resumen sale entero y en orden, también sin cifras.'
+        );
         $this->assertCount(1, $crawler->filter('.cmp-pick input[type="checkbox"][checked]'));
         $this->assertCount(0, $crawler->filter(sprintf('.cmp-pick input[name="real[]"][value="%d"]', self::YEAR)));
     }
