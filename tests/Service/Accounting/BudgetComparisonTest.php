@@ -47,11 +47,11 @@ class BudgetComparisonTest extends TestCase
         $this->assertSame([7100.5], $table['incomeTotal']);
         $this->assertSame([-5200.25], $table['expenseTotal']);
         $this->assertSame([8716.0], $table['closing']);
-        $this->assertSame([null], $table['runsOut']);
+        $this->assertSame([[]], $table['inTheRed']);
     }
 
     /**
-     * Cada presupuesto parte de su caja y dice en qué mes se queda sin dinero. Una
+     * Cada presupuesto parte de su caja y dice en qué meses le falta dinero. Una
      * partida que sólo tiene uno sale en los dos, a cero en el otro.
      */
     public function testBudgetsShareRowsAndTellWhenMoneyRunsOut(): void
@@ -83,7 +83,20 @@ class BudgetComparisonTest extends TestCase
         $this->assertSame([-72000.0, -62374.8], $table['expenseTotal']);
         $this->assertSame([-12000.0, -2224.8], $table['difference']);
         $this->assertSame([-9000.0, 10495.2], $table['closing']);
-        $this->assertSame([4, null], $table['runsOut'], 'Con la caja a cero en marzo aún no falta dinero.');
+        $this->assertSame([[['from' => 4, 'to' => 12]], []], $table['inTheRed'], 'Con la caja a cero en marzo aún no falta dinero.');
+    }
+
+    /** La caja puede salir del negativo y volver a caer: cada tramo se dice por separado. */
+    public function testMonthsInTheRedAreGroupedInSpells(): void
+    {
+        $budget = $this->budget('Con baches', '100.00');
+        $table = $this->comparison(budgets: [[$budget, [
+            self::FEES => [3 => '500.00', 6 => '900.00'],
+            self::WAGES => [1 => '-300.00', 5 => '-600.00'],
+        ]]])->compare([], [$budget]);
+
+        $this->assertSame([[['from' => 1, 'to' => 2], ['from' => 5, 'to' => 5]]], $table['inTheRed']);
+        $this->assertSame([600.0], $table['closing']);
     }
 
     /** Un presupuesto recién creado, sin cifras, acaba con la caja con que empieza. */

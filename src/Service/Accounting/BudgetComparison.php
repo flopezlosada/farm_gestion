@@ -52,8 +52,8 @@ class BudgetComparison
      * dentro de cada uno, lo real primero. Cada lista de importes sigue el orden de
      * `columns`.
      *
-     * `runsOut` es el primer mes que cierra con la caja en negativo, o null si no llega
-     * a faltar dinero.
+     * `inTheRed` son los tramos de meses seguidos que cierran con la caja en negativo.
+     * No basta con el primero: un año puede empezar sin dinero y acabar con él.
      *
      * @param array<int, int> $realYears hasta qué mes cuenta lo real de cada año, de 1 a 12
      * @param Budget[]        $budgets
@@ -67,7 +67,7 @@ class BudgetComparison
      *     expenseTotal: list<float>,
      *     difference: list<float>,
      *     closing: list<float>,
-     *     runsOut: list<?int>
+     *     inTheRed: list<list<array{from: int, to: int}>>
      * }
      */
     public function compare(array $realYears, array $budgets): array
@@ -90,7 +90,7 @@ class BudgetComparison
             'expenseTotal' => $pick('expenseTotal'),
             'difference' => $pick('difference'),
             'closing' => $pick('closing'),
-            'runsOut' => $pick('runsOut'),
+            'inTheRed' => $pick('inTheRed'),
         ];
     }
 
@@ -146,7 +146,6 @@ class BudgetComparison
         $income = array_filter($tracked['groups'], static fn (array $group): bool => $group['kind'] === BudgetCategoryGroup::KIND_INCOME);
         $expense = array_filter($tracked['groups'], static fn (array $group): bool => \in_array($group['kind'], self::SPENDING_KINDS, true));
         $months = \array_slice($cash['months'], 0, $lastMonth);
-        $inTheRed = array_filter($months, static fn (array $month): bool => $month['cumulative'] < 0);
         $balance = $tracked['balance'];
 
         return [
@@ -159,8 +158,33 @@ class BudgetComparison
             'expenseTotal' => $balance['expense'][$amount],
             'difference' => $balance['difference'][$amount],
             'closing' => $months[$lastMonth - 1]['cumulative'],
-            'runsOut' => $inTheRed === [] ? null : reset($inTheRed)['month'],
+            'inTheRed' => $this->spellsInTheRed($months),
         ];
+    }
+
+    /**
+     * Los meses que cierran en negativo, agrupados en tramos seguidos.
+     *
+     * @param list<array{month: int, net: float, cumulative: float, projected: bool}> $months
+     *
+     * @return list<array{from: int, to: int}>
+     */
+    private function spellsInTheRed(array $months): array
+    {
+        $spells = [];
+        foreach ($months as ['month' => $month, 'cumulative' => $cash]) {
+            if ($cash >= 0) {
+                continue;
+            }
+            $last = array_key_last($spells);
+            if ($last !== null && $spells[$last]['to'] === $month - 1) {
+                $spells[$last]['to'] = $month;
+            } else {
+                $spells[] = ['from' => $month, 'to' => $month];
+            }
+        }
+
+        return $spells;
     }
 
     /**

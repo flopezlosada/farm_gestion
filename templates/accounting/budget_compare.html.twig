@@ -49,10 +49,11 @@
         .cmp-table.prl-table thead th { vertical-align: bottom; white-space: normal; min-width: 112px; }
         .cmp-table .cmp-year { display: block; font-size: 14px; color: var(--prl-ink, #1d1c17); }
         .cmp-table .cmp-name { display: block; letter-spacing: normal; text-transform: none; font-weight: 400; }
-        /* El resumen, más grande que el desglose. En rojo sólo lo que avisa de algo: una
+        /* El resumen se distingue por la negrita, no por el tamaño: con cifras de varios
+           tamaños en la misma columna parecían de otro tipo de letra. En rojo sólo lo que avisa de algo: una
            diferencia o una caja negativas. Los gastos siempre lo son y no van en rojo. */
-        .cmp-table.prl-table .cmp-sum > td { padding-top: 9px; padding-bottom: 9px; font-size: 13.5px; border-bottom: 0; }
-        .cmp-table.prl-table .cmp-sum--main > td { font-size: 16px; font-weight: 600; }
+        .cmp-table.prl-table .cmp-sum > td { padding-top: 9px; padding-bottom: 9px; border-bottom: 0; }
+        .cmp-table.prl-table .cmp-sum--main > td { font-weight: 700; }
         .cmp-table.prl-table .cmp-sum--result > td { border-top: 2px solid rgba(0, 0, 0, 0.25); }
         .cmp-table.prl-table .cmp-out > td.acc-neg { color: var(--prl-ink, #1d1c17); }
         .cmp-table.prl-table .cmp-section > td { padding-top: 12px; }
@@ -84,7 +85,7 @@
     {{ csa.page_header(
         'Contabilidad',
         'Comparar presupuestos',
-        'Qué entra, qué sale y con cuánto dinero se acaba, en lo real y en cada presupuesto.',
+        'Ingresos, gastos y caja: lo real de cada año y sus presupuestos.',
         { help: ['contabilidad', 'anual', 'Ayuda: el presupuesto del año'] }
     ) }}
 
@@ -150,14 +151,14 @@
                     {{ cmp.amounts('Diferencia', comparison.difference, columns, 'cmp-sum cmp-sum--main cmp-sum--result') }}
                     {{ cmp.amounts('Caja al final', comparison.closing, columns, 'cmp-sum') }}
                     <tr class="cmp-sum">
-                        <td>Se acaba el dinero en</td>
-                        {% for month in comparison.runsOut %}
-                            <td class="acc-num {{ month ? 'acc-neg' : 'acc-muted' }} {{ columns[loop.index0].budget ? '' : 'cmp-real' }}">{{ month ? months[month]|lower : 'no se acaba' }}</td>
+                        <td>Caja en negativo</td>
+                        {% for spells in comparison.inTheRed %}
+                            <td class="acc-num {{ spells ? 'acc-neg' : 'acc-muted' }} {{ columns[loop.index0].budget ? '' : 'cmp-real' }}">{{ spells ? spells|map(s => (s.from == s.to ? months[s.from] : months[s.from] ~ '–' ~ months[s.to])|lower)|join(', ') : 'ningún mes' }}</td>
                         {% endfor %}
                     </tr>
                     {% for section in [
-                        { title: 'De dónde entra', rows: comparison.income, class: 'acc-cat-row' },
-                        { title: 'En qué se gasta', rows: comparison.expense, class: 'acc-cat-row cmp-out' },
+                        { title: 'Ingresos', rows: comparison.income, class: 'acc-cat-row' },
+                        { title: 'Gastos', rows: comparison.expense, class: 'acc-cat-row cmp-out' },
                     ]|filter(s => s.rows is not empty) %}
                         <tr class="acc-group-row cmp-section"><td>{{ section.title }}</td><td colspan="{{ columns|length }}"></td></tr>
                         {% for row in section.rows %}
