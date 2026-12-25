@@ -2,7 +2,8 @@
  # Comparar: lo real de los años y los presupuestos elegidos, en columnas.
  #
  # El controller pasa:
- #   years            años con apuntes o con presupuestos, en orden
+ #   recentYears      años con apuntes o con presupuestos, desde el pasado, en orden
+ #   olderYears       los de antes, que salen plegados
  #   realYears        último mes completo de cada año con apuntes (0: ninguno)
  #   budgetsByYear    los presupuestos de cada año
  #   selectedReal     años cuya columna real se ha elegido
@@ -44,6 +45,11 @@
         .cmp-pick__opt small { font-size: 12px; color: var(--prl-ink-soft, #5a564a); }
         .cmp-pick__opt--off { color: var(--prl-ink-soft, #5a564a); cursor: default; }
         .cmp-pick__opt--off:hover { background: none; }
+        .cmp-pick__older { border-top: 1px solid var(--prl-line, #ebe7dd); }
+        .cmp-pick__older summary { padding: 12px 20px; font-size: 13.5px; color: var(--prl-ink, #1d1c17); cursor: pointer; }
+        .cmp-pick__older summary:hover { color: var(--prl-sage-d, #2f4426); }
+        .cmp-pick__older summary small { font-size: 12px; color: var(--prl-ink-soft, #5a564a); }
+        .cmp-pick__older .cmp-pick__years { padding-top: 6px; }
         .cmp-pick__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--prl-line, #ebe7dd); font-size: 12.5px; color: var(--prl-ink-soft, #5a564a); }
         .cmp-table.prl-table { table-layout: auto; font-size: 13px; }
         .cmp-table.prl-table thead th { vertical-align: bottom; white-space: normal; min-width: 112px; }
@@ -76,6 +82,27 @@
     {%- if month >= 12 %}año entero{% elseif month == 1 %}sólo enero{% else %}enero–{{ months[month]|lower }}{% endif -%}
 {% endmacro %}
 
+{# Las casillas de un año: lo real, si tiene apuntes, y sus presupuestos. #}
+{% macro year_options(y, realYears, budgets, selectedReal, selectedBudgets, months) %}
+    {% import _self as cmp %}
+    <fieldset>
+        <legend>{{ y }}</legend>
+        {% if realYears[y] is defined %}
+            {% set reach = realYears[y] %}
+            <label class="cmp-pick__opt {{ reach ? '' : 'cmp-pick__opt--off' }}">
+                <input type="checkbox" name="real[]" value="{{ y }}" {{ y in selectedReal ? 'checked' }} {{ reach ? '' : 'disabled' }}>
+                <span>Lo real <small>{{ reach ? cmp.reach(reach, months) : 'aún sin ningún mes completo' }}</small></span>
+            </label>
+        {% endif %}
+        {% for b in budgets %}
+            <label class="cmp-pick__opt">
+                <input type="checkbox" name="budgets[]" value="{{ b.id }}" {{ b.id in selectedBudgets ? 'checked' }}>
+                <span>{{ b.shortName }}</span>
+            </label>
+        {% endfor %}
+    </fieldset>
+{% endmacro %}
+
 {% block csa_main %}
 {% import _self as cmp %}
 <div class="prl">
@@ -90,28 +117,29 @@
     <form method="get" class="cmp-pick">
         {# Distingue «lo he desmarcado todo» de «acabo de entrar». #}
         <input type="hidden" name="chosen" value="1">
-        <div class="cmp-pick__years">
-            {% for y in years %}
-                <fieldset>
-                    <legend>{{ y }}</legend>
-                    {% if realYears[y] is defined %}
-                        {% set reach = realYears[y] %}
-                        <label class="cmp-pick__opt {{ reach ? '' : 'cmp-pick__opt--off' }}">
-                            <input type="checkbox" name="real[]" value="{{ y }}" {{ y in selectedReal ? 'checked' }} {{ reach ? '' : 'disabled' }}>
-                            <span>Lo real <small>{{ reach ? cmp.reach(reach, months) : 'aún sin ningún mes completo' }}</small></span>
-                        </label>
-                    {% endif %}
-                    {% for b in budgetsByYear[y] ?? [] %}
-                        <label class="cmp-pick__opt">
-                            <input type="checkbox" name="budgets[]" value="{{ b.id }}" {{ b.id in selectedBudgets ? 'checked' }}>
-                            <span>{{ b.shortName }}</span>
-                        </label>
+        {% if recentYears is empty and olderYears is empty %}
+            <div class="cmp-pick__years acc-muted">Todavía no hay apuntes ni presupuestos.</div>
+        {% endif %}
+        {% if recentYears is not empty %}
+            <div class="cmp-pick__years">
+                {% for y in recentYears %}
+                    {{ cmp.year_options(y, realYears, budgetsByYear[y] ?? [], selectedReal, selectedBudgets, months) }}
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% if olderYears is not empty %}
+            {# Abierto si hay algo marcado dentro: una columna de la tabla no puede tener su
+               casilla escondida. #}
+            {% set olderChosen = olderYears|filter(y => y in selectedReal or (budgetsByYear[y] ?? [])|filter(b => b.id in selectedBudgets) is not empty) %}
+            <details class="cmp-pick__older" {{ olderChosen is empty ? '' : 'open' }}>
+                <summary>Años anteriores <small>{{ olderYears|first }}{{ olderYears|length > 1 ? '–' ~ olderYears|last }}</small></summary>
+                <div class="cmp-pick__years">
+                    {% for y in olderYears|reverse %}
+                        {{ cmp.year_options(y, realYears, budgetsByYear[y] ?? [], selectedReal, selectedBudgets, months) }}
                     {% endfor %}
-                </fieldset>
-            {% else %}
-                <span class="acc-muted">Todavía no hay apuntes ni presupuestos.</span>
-            {% endfor %}
-        </div>
+                </div>
+            </details>
+        {% endif %}
         <div class="cmp-pick__foot">
             <span>Cada casilla marcada es una columna.</span>
             <button type="submit" class="prl-btn prl-btn--primary">Comparar</button>

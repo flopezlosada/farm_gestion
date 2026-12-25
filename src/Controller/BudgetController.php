@@ -99,13 +99,13 @@ class BudgetController extends AbstractController
         $realYears = $comparison->realYears($entries->findYears(), $entries->bankBookUpTo());
         $complete = array_filter($realYears);
 
+        $currentYear = (int) date('Y');
         if ($request->query->has('chosen')) {
             $wanted = static fn (string $key): array => array_map('intval', array_filter($request->query->all($key), 'is_scalar'));
             $selectedReal = array_intersect_key($complete, array_flip($wanted('real')));
             $wantedBudgets = $wanted('budgets');
             $isSelected = static fn (Budget $budget): bool => \in_array($budget->getId(), $wantedBudgets, true);
         } else {
-            $currentYear = (int) date('Y');
             $reference = $budgets->findReferenceForYear($currentYear);
             $selectedReal = \array_slice($complete, 0, 1, true);
             $isSelected = static fn (Budget $budget): bool => $budget === $reference || $budget->getYear() === $currentYear + 1;
@@ -120,7 +120,9 @@ class BudgetController extends AbstractController
         sort($years);
 
         return $this->render('accounting/budget_compare.html.twig', [
-            'years' => $years,
+            // A la vista, desde el año pasado; los de antes, plegados: cada año añade casillas.
+            'recentYears' => array_filter($years, static fn (int $year): bool => $year >= $currentYear - 1),
+            'olderYears' => array_filter($years, static fn (int $year): bool => $year < $currentYear - 1),
             'realYears' => $realYears,
             'budgetsByYear' => $budgetsByYear,
             'selectedReal' => array_keys($selectedReal),
