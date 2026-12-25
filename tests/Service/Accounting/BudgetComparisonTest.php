@@ -10,6 +10,7 @@ use App\Repository\BudgetCategoryGroupRepository;
 use App\Repository\BudgetLineRepository;
 use App\Service\Accounting\BudgetComparison;
 use App\Service\Accounting\BudgetTracker;
+use App\Service\Accounting\LoanFlow;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -73,17 +74,60 @@ class BudgetComparisonTest extends TestCase
 
         $this->assertSame([$short, $long], array_column($table['columns'], 'budget'), 'Sin años reales elegidos no hay columna real.');
         $this->assertSame([
-            ['name' => 'Cuotas', 'values' => [60000.0, 60000.0]],
-            ['name' => 'Huevos', 'values' => [0.0, 150.0]],
+            ['name' => 'Cuotas', 'filter' => ['category' => self::FEES], 'values' => [60000.0, 60000.0]],
+            ['name' => 'Huevos', 'filter' => ['category' => self::EGGS], 'values' => [0.0, 150.0]],
         ], $table['income'], 'Sin préstamos recibidos no sale su fila.');
         $this->assertSame([
-            ['name' => 'SUELDOS', 'values' => [-72000.0, -60000.0]],
-            ['name' => 'Cuotas de préstamo', 'values' => [0.0, -2374.8]],
+            ['name' => 'SUELDOS', 'filter' => ['group' => 20], 'values' => [-72000.0, -60000.0]],
+            ['name' => 'Cuotas de préstamo', 'filter' => ['loans' => 'out'], 'values' => [0.0, -2374.8]],
         ], $table['expense']);
         $this->assertSame([-72000.0, -62374.8], $table['expenseTotal']);
         $this->assertSame([-12000.0, -2224.8], $table['difference']);
         $this->assertSame([-9000.0, 10495.2], $table['closing']);
         $this->assertSame([[['from' => 4, 'to' => 12]], []], $table['inTheRed'], 'Con la caja a cero en marzo aún no falta dinero.');
+    }
+
+    /**
+     * El detalle de cada fila suma justo la cifra de la tabla, también en los préstamos,
+     * donde la misma partida puede entrar un mes y salir los demás.
+     */
+    public function testBreakdownAddsUpToEachRow(): void
+    {
+        $budget = $this->budget('Con préstamo', '0.00');
+        $comparison = $this->comparison(budgets: [[$budget, [
+            self::FEES => array_fill(1, 12, '7092.80'),
+            self::EGGS => [3 => '150.00'],
+            self::WAGES => array_fill(1, 12, '-5251.24'),
+            self::LOAN => [1 => '3500.00'] + array_fill(2, 11, '-297.90'),
+        ]]]);
+        $table = $comparison->compare([], [$budget]);
+
+        $rows = [...$table['income'], ...$table['expense']];
+        $this->assertSame(['Cuotas', 'Huevos', 'Préstamos recibidos', 'SUELDOS', 'Cuotas de préstamo'], array_column($rows, 'name'));
+        foreach ($rows as ['name' => $name, 'filter' => $filter, 'values' => $values]) {
+            $breakdown = $comparison->breakdown(
+                $budget,
+                $filter['category'] ?? null,
+                $filter['group'] ?? null,
+                LoanFlow::tryFrom($filter['loans'] ?? ''),
+            );
+            $this->assertCount(1, $breakdown, $name);
+            $this->assertSame($values, array_column($breakdown, 'total'), $name);
+        }
+
+        $repaid = $comparison->breakdown($budget, null, null, LoanFlow::Repaid);
+        $this->assertSame(0.0, $repaid[0]['months'][1], 'Lo recibido en enero no es una cuota.');
+        $this->assertSame(-297.9, $repaid[0]['months'][2]);
+    }
+
+    /** Lo que el presupuesto no prevé no tiene detalle, y no es un error. */
+    public function testBreakdownOfNothingPlannedIsEmpty(): void
+    {
+        $budget = $this->budget('Sin huevos', '0.00');
+        $comparison = $this->comparison(budgets: [[$budget, [self::FEES => [1 => '100.00']]]]);
+
+        $this->assertSame([], $comparison->breakdown($budget, self::EGGS, null, null));
+        $this->assertSame([], $comparison->breakdown($budget, null, null, LoanFlow::Received));
     }
 
     /** La caja puede salir del negativo y volver a caer: cada tramo se dice por separado. */

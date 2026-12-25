@@ -55,15 +55,18 @@ class BudgetComparison
      * `inTheRed` son los tramos de meses seguidos que cierran con la caja en negativo.
      * No basta con el primero: un año puede empezar sin dinero y acabar con él.
      *
+     * El `filter` de cada fila dice qué suma (`category`, `group` o `loans`), con los
+     * nombres que entienden tanto Movimientos como el detalle de un presupuesto.
+     *
      * @param array<int, int> $realYears hasta qué mes cuenta lo real de cada año, de 1 a 12
      * @param Budget[]        $budgets
      *
      * @return array{
      *     columns: list<array{year: int, budget: ?Budget, throughMonth: ?int}>,
      *     opening: list<float>,
-     *     income: list<array{name: string, values: list<float>}>,
+     *     income: list<array{name: string, filter: array<string, int|string>, values: list<float>}>,
      *     incomeTotal: list<float>,
-     *     expense: list<array{name: string, values: list<float>}>,
+     *     expense: list<array{name: string, filter: array<string, int|string>, values: list<float>}>,
      *     expenseTotal: list<float>,
      *     difference: list<float>,
      *     closing: list<float>,
@@ -84,14 +87,44 @@ class BudgetComparison
         return [
             'columns' => $pick('head'),
             'opening' => $pick('opening'),
-            'income' => $this->rows($this->incomeNames(), $pick('income')),
+            'income' => $this->rows($this->incomeNames(), 'category', LoanFlow::Received, $pick('income')),
             'incomeTotal' => $pick('incomeTotal'),
-            'expense' => $this->rows($this->expenseNames(), $pick('expense')),
+            'expense' => $this->rows($this->expenseNames(), 'group', LoanFlow::Repaid, $pick('expense')),
             'expenseTotal' => $pick('expenseTotal'),
             'difference' => $pick('difference'),
             'closing' => $pick('closing'),
             'inTheRed' => $pick('inTheRed'),
         ];
+    }
+
+    /**
+     * Las partidas de un presupuesto que suman una fila de la tabla, mes a mes. Salen de
+     * las mismas filas de {@see BudgetTracker::track}, así que su total es esa cifra.
+     *
+     * Sin nada previsto, la lista va vacía. Un préstamo se reparte por el signo de cada
+     * mes, igual que en las cuentas gordas del año.
+     *
+     * @return list<array{name: string, months: array<int, float>, total: float}>
+     */
+    public function breakdown(Budget $budget, ?int $categoryId, ?int $groupId, ?LoanFlow $loans): array
+    {
+        $rows = [];
+        foreach ($this->tracker->track((int) $budget->getYear(), $budget, 0)['groups'] as $group) {
+            if (($groupId !== null && $group['id'] !== $groupId)
+                || ($loans !== null && $group['kind'] !== BudgetCategoryGroup::KIND_FINANCING)) {
+                continue;
+            }
+            foreach ($group['categories'] as $category) {
+                $months = $loans === null
+                    ? $category['budget']
+                    : array_map(static fn (float $amount): float => $loans->matches($amount) ? $amount : 0.0, $category['budget']);
+                if (($categoryId === null || $category['id'] === $categoryId) && array_filter($months) !== []) {
+                    $rows[] = ['name' => $category['name'], 'months' => $months, 'total' => round(array_sum($months), 2)];
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -188,28 +221,34 @@ class BudgetComparison
     }
 
     /**
-     * Las filas de un bloque, en el orden del catálogo y con un importe por columna. La
-     * que está a cero en todas no se pinta.
+     * Las filas de un bloque, en el orden del catálogo, los préstamos al final y con un
+     * importe por columna. La que está a cero en todas no se pinta.
      *
-     * @param array<int, string>             $names   nombre de cada partida o grupo, por id
-     * @param list<array<int, float>>        $amounts importes por id, una lista por columna
+     * @param array<int, string>      $names   nombre de cada partida o grupo, por id
+     * @param 'category'|'group'      $idKind  de qué son esos ids
+     * @param LoanFlow                $loans   qué préstamos van en este bloque, en la última fila
+     * @param list<array<int, float>> $amounts importes por id, una lista por columna
      *
-     * @return list<array{name: string, values: list<float>}>
+     * @return list<array{name: string, filter: array<string, int|string>, values: list<float>}>
      */
-    private function rows(array $names, array $amounts): array
+    private function rows(array $names, string $idKind, LoanFlow $loans, array $amounts): array
     {
         $rows = [];
-        foreach ($names as $id => $name) {
+        foreach ($names + [self::LOANS => $loans->label()] as $id => $name) {
             $values = array_map(static fn (array $column): float => $column[$id] ?? 0.0, $amounts);
             if (array_filter($values) !== []) {
-                $rows[] = ['name' => $name, 'values' => $values];
+                $rows[] = [
+                    'name' => $name,
+                    'filter' => $id === self::LOANS ? ['loans' => $loans->value] : [$idKind => $id],
+                    'values' => $values,
+                ];
             }
         }
 
         return $rows;
     }
 
-    /** @return array<int, string> las partidas de ingresos, por id y en orden, y al final los préstamos */
+    /** @return array<int, string> las partidas de ingresos, por id y en orden */
     private function incomeNames(): array
     {
         $names = [];
@@ -222,10 +261,10 @@ class BudgetComparison
             }
         }
 
-        return $names + [self::LOANS => 'Préstamos recibidos'];
+        return $names;
     }
 
-    /** @return array<int, string> los grupos de gasto e inversión, por id y en orden, y al final los préstamos */
+    /** @return array<int, string> los grupos de gasto e inversión, por id y en orden */
     private function expenseNames(): array
     {
         $names = [];
@@ -235,6 +274,6 @@ class BudgetComparison
             }
         }
 
-        return $names + [self::LOANS => 'Cuotas de préstamo'];
+        return $names;
     }
 }

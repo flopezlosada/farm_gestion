@@ -5,7 +5,8 @@
  # cuenta del Excel (FIARE, CAIXA, CAJA…), con la diferencia de que el saldo no se
  # arrastra a mano en una columna: se calcula.
  #
- # El controller pasa: pagination, invoices, accounts, categories, filters, account,
+ # El controller pasa: pagination, invoices, accounts, groups, categories, category (la
+ # partida filtrada), filters, total (lo que suma lo filtrado; null sin filtros), account,
  # query, balance (sólo cuando hay una cuenta filtrada) y running (id del apunte =>
  # saldo tras él; null cuando los filtros dejan huecos y el saldo no se puede seguir).
  # ============================================================ #}
@@ -52,8 +53,15 @@
                     <option value="{{ a.id }}" {{ account and a.id == account.id ? 'selected' : '' }}>{{ a.name }}</option>
                 {% endfor %}
             </select>
+            <select name="group" class="csa-input">
+                <option value="">Todos los grupos</option>
+                {% for g in groups %}
+                    <option value="{{ g.id }}" {{ filters.group == g.id ? 'selected' : '' }}>{{ g.name }}</option>
+                {% endfor %}
+            </select>
             <select name="category" class="csa-input">
                 <option value="">Todas las partidas</option>
+                {% if category and not category.active %}<option value="{{ category.id }}" selected>{{ category.qualifiedName }} (retirada)</option>{% endif %}
                 {% for c in categories %}
                     <option value="{{ c.id }}" {{ filters.category == c.id ? 'selected' : '' }}>{{ c.qualifiedName }}</option>
                 {% endfor %}
@@ -65,14 +73,20 @@
             <label class="acc-small" title="Gastos de partidas que piden factura y no tienen ninguna ligada">
                 <input type="checkbox" name="without_invoice" value="1" {{ filters.without_invoice ? 'checked' }}> Sin factura
             </label>
+            {% if filters.loans %}
+                <label class="acc-small"><input type="checkbox" name="loans" value="{{ filters.loans.value }}" checked> {{ filters.loans.label }}</label>
+            {% endif %}
             <button type="submit" class="prl-btn prl-btn--primary"><i class="fa fa-filter"></i> Filtrar</button>
-            {% if filters.text or account or filters.category or filters.from or filters.to or filters.without_invoice %}<a href="{{ path('accounting_ledger') }}" class="prl-btn">Quitar filtros</a>{% endif %}
+            {% if filters.text or account or filters.group or filters.category or filters.loans or filters.from or filters.to or filters.without_invoice %}<a href="{{ path('accounting_ledger') }}" class="prl-btn">Quitar filtros</a>{% endif %}
         </form>
     </div>
 
     <div class="prl-toolbar">
         <div class="counters">
             <b>{{ pagination.getTotalItemCount }}</b> apunte{{ pagination.getTotalItemCount == 1 ? '' : 's' }}
+            {% if total is not null %}
+                · {{ pagination.getTotalItemCount == 1 ? 'suma' : 'suman' }} <b data-ledger-total>{{ total|number_format(2, ',', '.') }} €</b>
+            {% endif %}
             {% if account and balance is not null %}
                 · saldo de {{ account.name }}: <b>{{ balance|number_format(2, ',', '.') }} €</b>
             {% endif %}

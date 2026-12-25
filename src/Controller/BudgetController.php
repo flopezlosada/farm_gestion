@@ -6,13 +6,16 @@ use App\Entity\Budget;
 use App\Entity\BudgetCategory;
 use App\Entity\BudgetLine;
 use App\Form\BudgetType;
+use App\Http\QueryId;
 use App\Repository\AccountEntryRepository;
+use App\Repository\BudgetCategoryGroupRepository;
 use App\Repository\BudgetCategoryRepository;
 use App\Repository\BudgetRepository;
 use App\Repository\PartnerBasketShareRepository;
 use App\Service\Accounting\Amount;
 use App\Service\Accounting\BudgetComparison;
 use App\Service\Accounting\BudgetTracker;
+use App\Service\Accounting\LoanFlow;
 use App\Service\Accounting\MonthNames;
 use App\Service\Accounting\Scenario\ScenarioLeverReader;
 use App\Service\Accounting\Scenario\ScenarioSimulator;
@@ -129,6 +132,44 @@ class BudgetController extends AbstractController
             'selectedBudgets' => array_map(static fn (Budget $budget): ?int => $budget->getId(), $selected),
             'comparison' => $comparison->compare($selectedReal, $selected),
             'months' => MonthNames::LONG,
+        ]);
+    }
+
+    /**
+     * De dónde sale una cifra de «Comparar»: las partidas del presupuesto que la suman,
+     * mes a mes. Se pide por partida, por grupo o por préstamos, como en Movimientos.
+     *
+     * Las notas pueden detallar el sueldo de cada persona: sólo las ve quien puede ver
+     * los sueldos.
+     */
+    #[Route('/{id}/breakdown', name: 'accounting_budget_breakdown', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function breakdown(
+        Request $request,
+        Budget $budget,
+        BudgetComparison $comparison,
+        BudgetCategoryRepository $categories,
+        BudgetCategoryGroupRepository $groups,
+    ): Response {
+        $categoryId = QueryId::from($request->query, 'category');
+        $groupId = QueryId::from($request->query, 'group');
+        $loans = LoanFlow::tryFrom($request->query->getString('loans'));
+
+        $name = match (true) {
+            $loans !== null => $loans->label(),
+            $categoryId !== null => $categories->find($categoryId)?->getName(),
+            $groupId !== null => $groups->find($groupId)?->getName(),
+            default => null,
+        };
+        if ($name === null) {
+            throw $this->createNotFoundException('No se sabe qué cifra del presupuesto detallar.');
+        }
+
+        return $this->render('accounting/budget_breakdown.html.twig', [
+            'budget' => $budget,
+            'name' => $name,
+            'rows' => $comparison->breakdown($budget, $categoryId, $groupId, $loans),
+            'notes' => $this->isGranted(AccountingWorkerController::SALARIES_ROLE) ? $budget->getNotes() : null,
+            'months' => MonthNames::SHORT,
         ]);
     }
 

@@ -13,6 +13,7 @@ use App\Form\AccountEntryType;
 use App\Form\AccountTransferType;
 use App\Http\QueryId;
 use App\Repository\AccountEntryRepository;
+use App\Repository\BudgetCategoryGroupRepository;
 use App\Repository\BudgetCategoryRepository;
 use App\Repository\BudgetRepository;
 use App\Repository\FinancialAccountRepository;
@@ -23,6 +24,7 @@ use App\Service\Accounting\Amount;
 use App\Service\Accounting\BudgetTracker;
 use App\Service\Accounting\Closing\ClosedPeriods;
 use App\Service\Accounting\Invoice\InvoiceFileStore;
+use App\Service\Accounting\LoanFlow;
 use App\Service\Accounting\MonthNames;
 use App\Service\Accounting\Split\RepeatSplit;
 use App\Service\Accounting\TransferRecorder;
@@ -219,6 +221,7 @@ class AccountingController extends AbstractController
         AccountEntryRepository $entries,
         FinancialAccountRepository $accounts,
         BudgetCategoryRepository $categories,
+        BudgetCategoryGroupRepository $groups,
         PaginatorInterface $paginator,
         ReceivedInvoiceRepository $invoices,
     ): Response {
@@ -229,6 +232,7 @@ class AccountingController extends AbstractController
             'account' => $account,
             'category' => QueryId::from($request->query, 'category'),
             'group' => QueryId::from($request->query, 'group'),
+            'loans' => LoanFlow::tryFrom($request->query->getString('loans')),
             'from' => $this->parseDate($request->query->get('from')),
             'to' => $this->parseDate($request->query->get('to')),
             'text' => trim((string) $request->query->get('q')) ?: null,
@@ -251,7 +255,7 @@ class AccountingController extends AbstractController
 
         // El saldo fila a fila sólo se puede seguir con todos los movimientos de UNA
         // cuenta: filtrar por partida, por texto o por «sin factura» deja huecos. Las fechas no molestan.
-        $showsRunningBalance = $account !== null && $filters['category'] === null && $filters['group'] === null && $filters['text'] === null && !$filters['without_invoice'];
+        $showsRunningBalance = $account !== null && $filters['category'] === null && $filters['group'] === null && $filters['loans'] === null && $filters['text'] === null && !$filters['without_invoice'];
 
         return $this->render('accounting/ledger.html.twig', [
             'pagination' => $pagination,
@@ -259,7 +263,11 @@ class AccountingController extends AbstractController
             'running' => $showsRunningBalance ? $entries->runningBalances($account, $pageEntries, $ascending) : null,
             'accounts' => $accounts->findActive(),
             'categories' => $categories->findActive(),
+            'groups' => $groups->findBy([], ['sortOrder' => 'ASC', 'name' => 'ASC']),
+            // Una partida retirada no está entre las vigentes y hay que poder nombrarla.
+            'category' => $filters['category'] !== null ? $categories->find($filters['category']) : null,
             'filters' => $filters,
+            'total' => array_filter($filters) !== [] ? $entries->listingTotal($filters) : null,
             'account' => $account,
             'query' => $request->query->all(),
             'balance' => $account !== null ? $entries->balanceFor($account) : null,
