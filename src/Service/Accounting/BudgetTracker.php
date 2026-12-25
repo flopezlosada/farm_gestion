@@ -46,17 +46,21 @@ class BudgetTracker
      *    sentido medir a mitad de año (comparar seis meses de gasto real contra el
      *    presupuesto de doce siempre da la falsa impresión de que sobra dinero)
      *  - `deviation`: real menos previsto hasta la fecha
+     *  - `forecast`: cómo acabaría el año, lo real hasta el mes de corte y lo previsto
+     *    después
      *  - `id`: el de la partida, o el del grupo en la fila del grupo
      *
      * `totals` es lo mismo por tipo (ingresos, gastos…) y `result` la suma de todos los
      * tipos: lo que la asociación ganó o perdió cada mes, sin contar traspasos.
+     * `balance` son las cuentas gordas del año ({@see balance}).
      *
      * @return array{
      *     year: int,
      *     throughMonth: int,
      *     groups: array<int, array<string, mixed>>,
      *     totals: array<int, array<string, mixed>>,
-     *     result: array<string, mixed>
+     *     result: array<string, mixed>,
+     *     balance: array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loans: ?array<string, mixed>}
      * }
      */
     public function track(int $year, ?Budget $budget, ?int $throughMonth = null): array
@@ -131,6 +135,42 @@ class BudgetTracker
             'groups' => $groups,
             'totals' => $totals,
             'result' => $this->row('Resultado', $resultBudget, $resultActual, $throughMonth),
+            'balance' => $this->balance($totals, $throughMonth),
+        ];
+    }
+
+    /**
+     * Cuánto entra, cuánto sale y qué queda. La inversión va con los gastos porque es
+     * dinero que sale igual. Los préstamos van aparte (recibidos menos devueltos): no son
+     * ingresos, y sumados a ellos taparían que la actividad pierde dinero. Es null si el
+     * año no tiene ninguno.
+     *
+     * @param array<int, array<string, mixed>> $totals las filas por tipo de {@see track}
+     *
+     * @return array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loans: ?array<string, mixed>}
+     */
+    private function balance(array $totals, int $throughMonth): array
+    {
+        $sum = function (string $name, int ...$kinds) use ($totals, $throughMonth): array {
+            $budget = $this->emptyMonths();
+            $actual = $this->emptyMonths();
+            foreach (array_intersect_key($totals, array_flip($kinds)) as $total) {
+                for ($m = 1; $m <= 12; ++$m) {
+                    $budget[$m] += $total['budget'][$m];
+                    $actual[$m] += $total['actual'][$m];
+                }
+            }
+
+            return $this->row($name, $budget, $actual, $throughMonth);
+        };
+
+        return [
+            'income' => $sum('Ingresos', BudgetCategoryGroup::KIND_INCOME),
+            'expense' => $sum('Gastos', BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT),
+            'difference' => $sum('Diferencia', BudgetCategoryGroup::KIND_INCOME, BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT),
+            'loans' => isset($totals[BudgetCategoryGroup::KIND_FINANCING])
+                ? $sum('Préstamos', BudgetCategoryGroup::KIND_FINANCING)
+                : null,
         ];
     }
 
@@ -377,6 +417,7 @@ class BudgetTracker
             'budgetToDate' => round($budgetToDate, 2),
             'actualToDate' => round($actualToDate, 2),
             'deviation' => round($actualToDate - $budgetToDate, 2),
+            'forecast' => round($actualToDate + $budgetTotal - $budgetToDate, 2),
         ];
     }
 

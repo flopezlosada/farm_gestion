@@ -140,6 +140,12 @@ class AccountingControllerTest extends AbstractAuthenticatedTest
         $this->assertSame('Resultado', trim($total->eq(0)->text()));
         $this->assertSame('-1.200,00 €', trim($total->eq(5)->text()));
         $this->assertStringNotContainsString('De dónde sale la diferencia', $crawler->filter('body')->text());
+        // Las cuentas gordas: un año sin empezar no tiene columna real, y sin préstamos no hay fila.
+        $rows = $crawler->filter('#totales tbody tr');
+        $this->assertCount(3, $rows);
+        $this->assertStringContainsString('Gastos', $rows->eq(1)->text());
+        $this->assertSame('-1.200,00 €', trim($rows->eq(1)->filter('td[data-label="A 31 dic"]')->text()));
+        $this->assertCount(0, $crawler->filter('#totales td[data-label="Real"]'));
     }
 
     /**
