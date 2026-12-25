@@ -126,9 +126,6 @@
                     {% endfor %}
                     {{ cmp.amounts('Total gastos', comparison.expenseTotal, columns, 'acc-group-row') }}
                     {{ cmp.amounts('Diferencia', comparison.difference, columns, 'acc-group-row acc-result-row') }}
-                    {% if comparison.loans is not null %}
-                        {{ cmp.amounts('Préstamos', comparison.loans, columns, 'acc-cat-row') }}
-                    {% endif %}
                     {{ cmp.amounts('Caja al final', comparison.closing, columns, 'acc-group-row') }}
                     <tr class="acc-group-row">
                         <td>Se acaba el dinero en</td>
@@ -147,7 +144,7 @@
             {% elseif real is null %}
                 {{ year }} aún no tiene ningún mes completo: no hay columna real.
             {% endif %}
-            Los gastos incluyen la inversión. Los préstamos son lo recibido menos lo devuelto, y no cuentan como ingreso.
+            Los gastos incluyen la inversión. Los préstamos recibidos cuentan como ingreso, y sus cuotas, como gasto.
             {% if real %}
                 La caja real es el saldo de las cuentas: también cuenta lo que aún no tiene partida, así que puede no ser la suma exacta.
             {% endif %}

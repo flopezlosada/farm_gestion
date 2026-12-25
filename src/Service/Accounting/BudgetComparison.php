@@ -11,11 +11,16 @@ use App\Repository\BudgetCategoryGroupRepository;
  * caja se parte, qué entra, qué sale y con cuánto se acaba.
  *
  * Los ingresos van por partida y los gastos por grupo: de los ingresos interesa cuáles
- * cuenta cada presupuesto, y de los gastos cuánto se lleva cada bloque.
+ * cuenta cada presupuesto, y de los gastos cuánto se lleva cada bloque. Los
+ * préstamos van dentro, como en {@see BudgetTracker::track}: lo recibido es una fila de
+ * ingresos y sus cuotas una de gastos.
  */
 class BudgetComparison
 {
     private const SPENDING_KINDS = [BudgetCategoryGroup::KIND_EXPENSE, BudgetCategoryGroup::KIND_INVESTMENT];
+
+    /** Clave de la fila de préstamos, que no es una partida ni un grupo: ningún id vale 0. */
+    private const LOANS = 0;
 
     public function __construct(
         private readonly BudgetTracker $tracker,
@@ -27,7 +32,7 @@ class BudgetComparison
      * La tabla: la columna real primero (si ese año tiene algún mes completo) y después
      * una por presupuesto. Cada lista de importes sigue el orden de `columns`.
      *
-     * `loans` es null si ninguna columna tiene préstamos. `runsOut` es el primer mes que
+     * `runsOut` es el primer mes que
      * cierra con la caja en negativo, o null si no llega a faltar dinero.
      *
      * @param int      $realThroughMonth hasta qué mes cuenta lo real; 0 si no hay ninguno completo
@@ -41,7 +46,6 @@ class BudgetComparison
      *     expense: list<array{name: string, values: list<float>}>,
      *     expenseTotal: list<float>,
      *     difference: list<float>,
-     *     loans: ?list<float>,
      *     closing: list<float>,
      *     runsOut: list<?int>
      * }
@@ -54,7 +58,6 @@ class BudgetComparison
         }
 
         $pick = static fn (string $key): array => array_column($columns, $key);
-        $loans = $pick('loans');
 
         return [
             'columns' => $pick('head'),
@@ -64,7 +67,6 @@ class BudgetComparison
             'expense' => $this->rows($this->expenseNames(), $pick('expense')),
             'expenseTotal' => $pick('expenseTotal'),
             'difference' => $pick('difference'),
-            'loans' => array_filter($loans) === [] ? null : $loans,
             'closing' => $pick('closing'),
             'runsOut' => $pick('runsOut'),
         ];
@@ -128,12 +130,12 @@ class BudgetComparison
         return [
             'head' => $head,
             'opening' => $cash['opening'],
-            'income' => array_column(array_merge(...array_column($income, 'categories')), $amount, 'id'),
+            'income' => array_column(array_merge(...array_column($income, 'categories')), $amount, 'id')
+                + [self::LOANS => $balance['loansIn'][$amount]],
             'incomeTotal' => $balance['income'][$amount],
-            'expense' => array_column($expense, $amount, 'id'),
+            'expense' => array_column($expense, $amount, 'id') + [self::LOANS => $balance['loansOut'][$amount]],
             'expenseTotal' => $balance['expense'][$amount],
             'difference' => $balance['difference'][$amount],
-            'loans' => $balance['loans'][$amount] ?? 0.0,
             'closing' => $months[$lastMonth - 1]['cumulative'],
             'runsOut' => $inTheRed === [] ? null : reset($inTheRed)['month'],
         ];
@@ -161,7 +163,7 @@ class BudgetComparison
         return $rows;
     }
 
-    /** @return array<int, string> las partidas de ingresos, por id y en orden */
+    /** @return array<int, string> las partidas de ingresos, por id y en orden, y al final los préstamos */
     private function incomeNames(): array
     {
         $names = [];
@@ -174,10 +176,10 @@ class BudgetComparison
             }
         }
 
-        return $names;
+        return $names + [self::LOANS => 'Préstamos recibidos'];
     }
 
-    /** @return array<int, string> los grupos de gasto e inversión, por id y en orden */
+    /** @return array<int, string> los grupos de gasto e inversión, por id y en orden, y al final los préstamos */
     private function expenseNames(): array
     {
         $names = [];
@@ -187,6 +189,6 @@ class BudgetComparison
             }
         }
 
-        return $names;
+        return $names + [self::LOANS => 'Cuotas de préstamo'];
     }
 }

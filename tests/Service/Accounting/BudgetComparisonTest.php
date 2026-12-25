@@ -48,7 +48,6 @@ class BudgetComparisonTest extends TestCase
         $this->assertSame([-5200.25], $table['expenseTotal']);
         $this->assertSame([8716.0], $table['closing']);
         $this->assertSame([null], $table['runsOut']);
-        $this->assertNull($table['loans']);
     }
 
     /**
@@ -76,10 +75,13 @@ class BudgetComparisonTest extends TestCase
         $this->assertSame([
             ['name' => 'Cuotas', 'values' => [60000.0, 60000.0]],
             ['name' => 'Huevos', 'values' => [0.0, 150.0]],
-        ], $table['income']);
-        $this->assertSame([['name' => 'SUELDOS', 'values' => [-72000.0, -60000.0]]], $table['expense']);
-        $this->assertSame([-12000.0, 150.0], $table['difference']);
-        $this->assertSame([0.0, -2374.8], $table['loans']);
+        ], $table['income'], 'Sin préstamos recibidos no sale su fila.');
+        $this->assertSame([
+            ['name' => 'SUELDOS', 'values' => [-72000.0, -60000.0]],
+            ['name' => 'Cuotas de préstamo', 'values' => [0.0, -2374.8]],
+        ], $table['expense']);
+        $this->assertSame([-72000.0, -62374.8], $table['expenseTotal']);
+        $this->assertSame([-12000.0, -2224.8], $table['difference']);
         $this->assertSame([-9000.0, 10495.2], $table['closing']);
         $this->assertSame([4, null], $table['runsOut'], 'Con la caja a cero en marzo aún no falta dinero.');
     }
