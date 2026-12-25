@@ -50,12 +50,10 @@
         .cmp-table .cmp-year { display: block; font-size: 14px; color: var(--prl-ink, #1d1c17); }
         .cmp-table .cmp-name { display: block; letter-spacing: normal; text-transform: none; font-weight: 400; }
         /* El resumen se distingue por la negrita, no por el tamaño: con cifras de varios
-           tamaños en la misma columna parecían de otro tipo de letra. En rojo sólo lo que avisa de algo: una
-           diferencia o una caja negativas. Los gastos siempre lo son y no van en rojo. */
+           tamaños en la misma columna parecían de otro tipo de letra. */
         .cmp-table.prl-table .cmp-sum > td { padding-top: 9px; padding-bottom: 9px; border-bottom: 0; }
         .cmp-table.prl-table .cmp-sum--main > td { font-weight: 700; }
         .cmp-table.prl-table .cmp-sum--result > td { border-top: 2px solid rgba(0, 0, 0, 0.25); }
-        .cmp-table.prl-table .cmp-out > td.acc-neg { color: var(--prl-ink, #1d1c17); }
         .cmp-table.prl-table .cmp-section > td { padding-top: 12px; }
         .cmp-table .cmp-name a { color: var(--prl-ink-soft, #5a564a); text-decoration: underline; text-decoration-color: var(--prl-line-2, #d8d2c2); text-underline-offset: 2px; }
         .cmp-table .cmp-name a:hover { color: var(--prl-sage-d, #2f4426); text-decoration-color: currentColor; }
@@ -147,7 +145,7 @@
                     {# Primero las cuentas gordas, juntas: es lo que se viene a mirar. #}
                     {{ cmp.amounts('Caja a 1 de enero', comparison.opening, columns, 'cmp-sum') }}
                     {{ cmp.amounts('Ingresos', comparison.incomeTotal, columns, 'cmp-sum cmp-sum--main') }}
-                    {{ cmp.amounts('Gastos', comparison.expenseTotal, columns, 'cmp-sum cmp-sum--main cmp-out') }}
+                    {{ cmp.amounts('Gastos', comparison.expenseTotal, columns, 'cmp-sum cmp-sum--main') }}
                     {{ cmp.amounts('Diferencia', comparison.difference, columns, 'cmp-sum cmp-sum--main cmp-sum--result') }}
                     {{ cmp.amounts('Caja al final', comparison.closing, columns, 'cmp-sum') }}
                     <tr class="cmp-sum">
@@ -158,7 +156,7 @@
                     </tr>
                     {% for section in [
                         { title: 'Ingresos', rows: comparison.income, class: 'acc-cat-row' },
-                        { title: 'Gastos', rows: comparison.expense, class: 'acc-cat-row cmp-out' },
+                        { title: 'Gastos', rows: comparison.expense, class: 'acc-cat-row' },
                     ]|filter(s => s.rows is not empty) %}
                         <tr class="acc-group-row cmp-section"><td>{{ section.title }}</td><td colspan="{{ columns|length }}"></td></tr>
                         {% for row in section.rows %}
