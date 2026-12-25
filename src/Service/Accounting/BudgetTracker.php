@@ -46,17 +46,21 @@ class BudgetTracker
      *    sentido medir a mitad de año (comparar seis meses de gasto real contra el
      *    presupuesto de doce siempre da la falsa impresión de que sobra dinero)
      *  - `deviation`: real menos previsto hasta la fecha
+     *  - `forecast`: cómo acabaría el año, lo real hasta el mes de corte y lo previsto
+     *    después
      *  - `id`: el de la partida, o el del grupo en la fila del grupo
      *
      * `totals` es lo mismo por tipo (ingresos, gastos…) y `result` la suma de todos los
      * tipos: lo que la asociación ganó o perdió cada mes, sin contar traspasos.
+     * `balance` son las cuentas gordas del año ({@see balance}).
      *
      * @return array{
      *     year: int,
      *     throughMonth: int,
      *     groups: array<int, array<string, mixed>>,
      *     totals: array<int, array<string, mixed>>,
-     *     result: array<string, mixed>
+     *     result: array<string, mixed>,
+     *     balance: array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loansIn: array<string, mixed>, loansOut: array<string, mixed>}
      * }
      */
     public function track(int $year, ?Budget $budget, ?int $throughMonth = null): array
@@ -131,7 +135,59 @@ class BudgetTracker
             'groups' => $groups,
             'totals' => $totals,
             'result' => $this->row('Resultado', $resultBudget, $resultActual, $throughMonth),
+            'balance' => $this->balance($groups, $throughMonth),
         ];
+    }
+
+    /**
+     * Cuánto entra, cuánto sale y qué queda, contando TODO el dinero que se mueve: en los
+     * gastos van también la inversión y las cuotas de préstamo, y en los ingresos los
+     * préstamos recibidos. Así la diferencia es el resultado del año y no hay que sumarle
+     * nada aparte.
+     *
+     * En financiación manda el signo de cada partida y mes: lo que entra es un préstamo
+     * recibido (`loansIn`) y lo que sale, una devolución (`loansOut`). En el resto manda
+     * el tipo del grupo: la devolución de una compra es menos gasto, no un ingreso.
+     *
+     * @param array<int, array<string, mixed>> $groups las filas por grupo de {@see track}
+     *
+     * @return array{income: array<string, mixed>, expense: array<string, mixed>, difference: array<string, mixed>, loansIn: array<string, mixed>, loansOut: array<string, mixed>}
+     */
+    private function balance(array $groups, int $throughMonth): array
+    {
+        $empty = ['budget' => $this->emptyMonths(), 'actual' => $this->emptyMonths()];
+        $sums = ['income' => $empty, 'expense' => $empty, 'difference' => $empty, 'loansIn' => $empty, 'loansOut' => $empty];
+
+        foreach ($groups as $group) {
+            $isLoan = $group['kind'] === BudgetCategoryGroup::KIND_FINANCING;
+            foreach ($group['categories'] as $category) {
+                foreach (['budget', 'actual'] as $column) {
+                    foreach ($category[$column] as $month => $amount) {
+                        $comesIn = $isLoan ? $amount > 0 : $group['kind'] === BudgetCategoryGroup::KIND_INCOME;
+                        $sums[$comesIn ? 'income' : 'expense'][$column][$month] += $amount;
+                        $sums['difference'][$column][$month] += $amount;
+                        if ($isLoan) {
+                            $sums[$comesIn ? 'loansIn' : 'loansOut'][$column][$month] += $amount;
+                        }
+                    }
+                }
+            }
+        }
+
+        $names = [
+            'income' => 'Ingresos',
+            'expense' => 'Gastos',
+            'difference' => 'Diferencia',
+            'loansIn' => 'Préstamos recibidos',
+            'loansOut' => 'Cuotas de préstamo',
+        ];
+
+        $rows = [];
+        foreach ($sums as $key => $sum) {
+            $rows[$key] = $this->row($names[$key], $sum['budget'], $sum['actual'], $throughMonth);
+        }
+
+        return $rows;
     }
 
     /**
@@ -377,6 +433,7 @@ class BudgetTracker
             'budgetToDate' => round($budgetToDate, 2),
             'actualToDate' => round($actualToDate, 2),
             'deviation' => round($actualToDate - $budgetToDate, 2),
+            'forecast' => round($actualToDate + $budgetTotal - $budgetToDate, 2),
         ];
     }
 

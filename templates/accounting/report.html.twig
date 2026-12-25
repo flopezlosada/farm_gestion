@@ -8,7 +8,7 @@
  # El controller pasa:
  #   year, years              año mirado y los que tienen datos
  #   budget, budgets          presupuesto contra el que se mide y los del año
- #   tracked                  rejilla de BudgetTracker::track
+ #   tracked                  rejilla de BudgetTracker::track, con los totales del año
  #   cash                     flujo de caja de BudgetTracker::cashFlow
  #                            (los dos, cortados en el último mes completo del
  #                            libro de los bancos: BudgetTracker::lastCompleteMonth)
@@ -64,22 +64,22 @@
            arriba y debajo Previsto, Real y Diferencia con su etiqueta. La barra «Ejecutado»
            repite las cifras y «Previsto al año» queda sólo en escritorio. */
         @media (max-width: 768px) {
-            #partidas .prl-table thead { display: none; }
-            #partidas .prl-table tbody tr, #partidas .prl-table tfoot tr {
+            .acc-rows.prl-table-wrap .prl-table thead { display: none; }
+            .acc-rows.prl-table-wrap .prl-table tbody tr, .acc-rows.prl-table-wrap .prl-table tfoot tr {
                 display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 12px 14px;
             }
-            #partidas .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
-            #partidas .prl-table td { padding: 0; font-size: 12.5px; white-space: normal; border: 0; background: transparent; }
-            #partidas .prl-table tr.acc-cat-row { background: rgba(0, 0, 0, 0.025); padding-left: 26px; }
-            #partidas .prl-table td:first-child { grid-column: 1 / -1; font-size: 14.5px; }
-            #partidas .prl-table td:nth-child(n+5) { display: none; }
-            #partidas .prl-table td.acc-num { white-space: nowrap; text-align: left; }
-            #partidas .prl-table td[data-label]::before {
+            .acc-rows.prl-table-wrap .prl-table tbody tr.acc-cat-row[hidden] { display: none; }
+            .acc-rows.prl-table-wrap .prl-table td { padding: 0; font-size: 12.5px; white-space: normal; border: 0; background: transparent; }
+            .acc-rows.prl-table-wrap .prl-table tr.acc-cat-row { background: rgba(0, 0, 0, 0.025); padding-left: 26px; }
+            .acc-rows.prl-table-wrap .prl-table td:first-child { grid-column: 1 / -1; font-size: 14.5px; }
+            .acc-rows.prl-table-wrap .prl-table td:nth-child(n+5) { display: none; }
+            .acc-rows.prl-table-wrap .prl-table td.acc-num { white-space: nowrap; text-align: left; }
+            .acc-rows.prl-table-wrap .prl-table td[data-label]::before {
                 content: attr(data-label); display: block; margin-bottom: 1px;
                 font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500;
                 color: var(--prl-ink-faint, #8d8773);
             }
-            #partidas .prl-table tbody tr + tr, #partidas .prl-table tbody + tbody tr:first-child { border-top: 1px solid var(--prl-line, #ebe7dd); }
+            .acc-rows.prl-table-wrap .prl-table tbody tr + tr, .acc-rows.prl-table-wrap .prl-table tbody + tbody tr:first-child { border-top: 1px solid var(--prl-line, #ebe7dd); }
         }
         .acc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 18px 0; }
     </style>
@@ -157,13 +157,55 @@
         </div>
     {% endif %}
 
+    {# ============ INGRESOS, GASTOS Y LO QUE QUEDA ============ #}
+    {# Las cuentas gordas del año (BudgetTracker::balance). Cada columna sólo sale si
+       dice algo: sin ningún mes completo no hay nada real, y sin presupuesto o con el
+       año entero hecho no hay nada que prever. Los préstamos van dentro: lo recibido es
+       ingreso y lo devuelto gasto, así la diferencia es el resultado de abajo. #}
+    {% set showReal = through > 0 %}
+    {% set showForecast = budget and through < 12 %}
+    {% if tracked.groups is not empty and (showReal or budget) %}
+        <div class="prl-table-wrap acc-rows" id="totales">
+            <table class="prl-table acc-keep">
+                <thead>
+                    <tr>
+                        <th>El año en total</th>
+                        {% if showReal %}<th class="tight acc-num">Real{{ upTo }}</th>{% endif %}
+                        {% if showForecast %}<th class="tight acc-num">Previsto a 31 de diciembre</th>{% endif %}
+                        {% if budget %}<th class="tight acc-num">Presupuesto del año</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for key, note in { income: 'con los préstamos recibidos', expense: 'con la inversión y las cuotas de préstamo', difference: 'ingresos menos gastos' } %}
+                        {% set row = tracked.balance[key] %}
+                        <tr{{ key == 'difference' ? ' class="acc-group-row"' : '' }}>
+                            <td>{{ row.name }}{% if note %} <span class="acc-muted acc-small">{{ note }}</span>{% endif %}</td>
+                            {% if showReal %}<td class="acc-num" data-label="Real">{{ fmt.money(row.actualToDate, key == 'difference') }}</td>{% endif %}
+                            {% if showForecast %}<td class="acc-num" data-label="A 31 dic">{{ fmt.money(row.forecast, key == 'difference') }}</td>{% endif %}
+                            {% if budget %}<td class="acc-num acc-muted" data-label="Presupuesto">{{ fmt.money(row.budgetTotal, key == 'difference') }}</td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if showForecast %}
+            <p class="acc-muted" style="margin: 10px 2px 24px; font-size: 12px;">
+                {% if showReal %}
+                    Previsto a 31 de diciembre: lo real{{ upTo }} más lo presupuestado de {{ months[through + 1]|lower }} en adelante.
+                {% else %}
+                    Todavía no hay ningún mes completo: todo el año es lo presupuestado.
+                {% endif %}
+            </p>
+        {% endif %}
+    {% endif %}
+
     {# ============ SEGUIMIENTO POR GRUPO ============ #}
     {# Plegada por grupos: lo que se busca al llegar es qué grupo se desvía, y las
        partidas de todos a la vez eran una lista de cincuenta filas. Un tbody por
        grupo, porque una tabla no admite <details>: el botón de la fila del grupo
        muestra u oculta sus partidas. La fila final suma las columnas y es el
        resultado de las cifras de arriba. #}
-    <div class="prl-table-wrap" id="partidas">
+    <div class="prl-table-wrap acc-rows" id="partidas">
         <table class="prl-table acc-keep">
             <thead>
                 <tr>
