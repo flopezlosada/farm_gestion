@@ -138,6 +138,15 @@ class Budget
         return $this->name;
     }
 
+    /**
+     * El nombre sin el año con que suele empezar («2027 · A · …»), para donde el año ya
+     * está escrito al lado.
+     */
+    public function getShortName(): string
+    {
+        return preg_replace(sprintf('/^%d\s*[·:-]\s*(?=\S)/u', $this->year), '', $this->name) ?? $this->name;
+    }
+
     public function setName(string $name): self
     {
         $this->name = $name;

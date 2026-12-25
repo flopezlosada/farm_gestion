@@ -83,38 +83,49 @@ class BudgetController extends AbstractController
     }
 
     /**
-     * Comparar presupuestos entre sí y con lo real de un año. Es un GET: la comparación
-     * es su enlace. Al entrar desde el menú, sin nada elegido, salen el de referencia de
-     * este año y los del siguiente, que son los que se discuten a la vez.
+     * Comparar lo que se elija: lo real de uno o varios años y los presupuestos que se
+     * quieran. Es un GET: la comparación es su enlace. Al entrar desde el menú, sin nada
+     * elegido, salen lo real del último año con algún mes completo, el presupuesto de
+     * referencia de este año y los del siguiente.
      */
     #[Route('/compare', name: 'accounting_budget_compare', methods: ['GET'])]
     public function compare(
         Request $request,
         BudgetRepository $budgets,
         AccountEntryRepository $entries,
-        BudgetTracker $tracker,
         BudgetComparison $comparison,
     ): Response {
-        $currentYear = (int) date('Y');
-        $year = $request->query->getInt('year') ?: $currentYear;
         $all = $budgets->findBy([], ['year' => 'ASC', 'id' => 'ASC']);
+        $realYears = $comparison->realYears($entries->findYears(), $entries->bankBookUpTo());
+        $complete = array_filter($realYears);
 
-        $isFirstVisit = !$request->query->has('year') && !$request->query->has('budgets');
-        $reference = $budgets->findReferenceForYear($currentYear);
-        $wanted = array_map('intval', array_filter($request->query->all('budgets'), 'is_scalar'));
-        $selected = array_values(array_filter($all, static fn (Budget $budget): bool => $isFirstVisit
-            ? $budget === $reference || $budget->getYear() === $currentYear + 1
-            : \in_array($budget->getId(), $wanted, true)));
+        if ($request->query->has('chosen')) {
+            $wanted = static fn (string $key): array => array_map('intval', array_filter($request->query->all($key), 'is_scalar'));
+            $selectedReal = array_intersect_key($complete, array_flip($wanted('real')));
+            $wantedBudgets = $wanted('budgets');
+            $isSelected = static fn (Budget $budget): bool => \in_array($budget->getId(), $wantedBudgets, true);
+        } else {
+            $currentYear = (int) date('Y');
+            $reference = $budgets->findReferenceForYear($currentYear);
+            $selectedReal = \array_slice($complete, 0, 1, true);
+            $isSelected = static fn (Budget $budget): bool => $budget === $reference || $budget->getYear() === $currentYear + 1;
+        }
+        $selected = array_values(array_filter($all, $isSelected));
 
-        $years = array_values(array_unique([$year, $currentYear, ...$entries->findYears()]));
-        rsort($years);
+        $budgetsByYear = [];
+        foreach ($all as $budget) {
+            $budgetsByYear[$budget->getYear()][] = $budget;
+        }
+        $years = array_unique([...array_keys($realYears), ...array_keys($budgetsByYear)]);
+        sort($years);
 
         return $this->render('accounting/budget_compare.html.twig', [
-            'year' => $year,
             'years' => $years,
-            'budgets' => $all,
-            'selected' => array_map(static fn (Budget $budget): ?int => $budget->getId(), $selected),
-            'comparison' => $comparison->compare($year, $tracker->lastCompleteMonth($year, $entries->bankBookUpTo()), $selected),
+            'realYears' => $realYears,
+            'budgetsByYear' => $budgetsByYear,
+            'selectedReal' => array_keys($selectedReal),
+            'selectedBudgets' => array_map(static fn (Budget $budget): ?int => $budget->getId(), $selected),
+            'comparison' => $comparison->compare($selectedReal, $selected),
             'months' => MonthNames::LONG,
         ]);
     }

@@ -7,7 +7,7 @@ use App\Entity\BudgetCategoryGroup;
 use App\Repository\BudgetCategoryGroupRepository;
 
 /**
- * Varios presupuestos y lo real de un año, en columnas y con las mismas filas: de qué
+ * Varios presupuestos y lo real de uno o varios años, en columnas y con las mismas filas: de qué
  * caja se parte, qué entra, qué sale y con cuánto se acaba.
  *
  * Los ingresos van por partida y los gastos por grupo: de los ingresos interesa cuáles
@@ -29,14 +29,34 @@ class BudgetComparison
     }
 
     /**
-     * La tabla: la columna real primero (si ese año tiene algún mes completo) y después
-     * una por presupuesto. Cada lista de importes sigue el orden de `columns`.
+     * Hasta qué mes se puede contar lo real de cada año, del más reciente al más antiguo:
+     * 0 si aún no tiene ninguno completo, como el año recién empezado en enero.
      *
-     * `runsOut` es el primer mes que
-     * cierra con la caja en negativo, o null si no llega a faltar dinero.
+     * @param int[]               $years        años con apuntes
+     * @param ?\DateTimeImmutable $bankBookUpTo hasta dónde llega el libro de los bancos
      *
-     * @param int      $realThroughMonth hasta qué mes cuenta lo real; 0 si no hay ninguno completo
-     * @param Budget[] $budgets
+     * @return array<int, int> último mes completo, por año
+     */
+    public function realYears(array $years, ?\DateTimeImmutable $bankBookUpTo): array
+    {
+        rsort($years);
+
+        return array_combine($years, array_map(
+            fn (int $year): int => $this->tracker->lastCompleteMonth($year, $bankBookUpTo),
+            $years,
+        ));
+    }
+
+    /**
+     * La tabla: una columna por año real y otra por presupuesto, ordenadas por año y,
+     * dentro de cada uno, lo real primero. Cada lista de importes sigue el orden de
+     * `columns`.
+     *
+     * `runsOut` es el primer mes que cierra con la caja en negativo, o null si no llega
+     * a faltar dinero.
+     *
+     * @param array<int, int> $realYears hasta qué mes cuenta lo real de cada año, de 1 a 12
+     * @param Budget[]        $budgets
      *
      * @return array{
      *     columns: list<array{year: int, budget: ?Budget, throughMonth: ?int}>,
@@ -50,12 +70,14 @@ class BudgetComparison
      *     runsOut: list<?int>
      * }
      */
-    public function compare(int $realYear, int $realThroughMonth, array $budgets): array
+    public function compare(array $realYears, array $budgets): array
     {
-        $columns = array_map($this->budgetColumn(...), array_values($budgets));
-        if ($realThroughMonth > 0) {
-            array_unshift($columns, $this->realColumn($realYear, $realThroughMonth));
-        }
+        $columns = [
+            ...array_map($this->realColumn(...), array_keys($realYears), array_values($realYears)),
+            ...array_map($this->budgetColumn(...), array_values($budgets)),
+        ];
+        usort($columns, static fn (array $a, array $b): int => [$a['head']['year'], $a['head']['budget'] !== null]
+            <=> [$b['head']['year'], $b['head']['budget'] !== null]);
 
         $pick = static fn (string $key): array => array_column($columns, $key);
 

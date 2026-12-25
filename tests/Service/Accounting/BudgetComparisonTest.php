@@ -40,7 +40,7 @@ class BudgetComparisonTest extends TestCase
         $table = $this->comparison(
             actual: [self::FEES => [11 => '7100.50', 12 => '7399.80'], self::WAGES => [11 => '-5200.25']],
             cash: $cash,
-        )->compare(2026, 11, []);
+        )->compare([2026 => 11], []);
 
         $this->assertSame([['year' => 2026, 'budget' => null, 'throughMonth' => 11]], $table['columns']);
         $this->assertSame([39064.47], $table['opening']);
@@ -69,9 +69,9 @@ class BudgetComparisonTest extends TestCase
                 self::WAGES => array_fill(1, 12, '-5000.00'),
                 self::LOAN => array_fill(1, 12, '-197.90'),
             ]],
-        ])->compare($this->nextYear, 0, [$short, $long]);
+        ])->compare([], [$short, $long]);
 
-        $this->assertSame([$short, $long], array_column($table['columns'], 'budget'), 'Sin mes completo no hay columna real.');
+        $this->assertSame([$short, $long], array_column($table['columns'], 'budget'), 'Sin años reales elegidos no hay columna real.');
         $this->assertSame([
             ['name' => 'Cuotas', 'values' => [60000.0, 60000.0]],
             ['name' => 'Huevos', 'values' => [0.0, 150.0]],
@@ -90,17 +90,44 @@ class BudgetComparisonTest extends TestCase
     public function testEmptyBudgetKeepsItsOpeningCash(): void
     {
         $budget = $this->budget('Vacío', '500.00');
-        $table = $this->comparison()->compare($this->nextYear, 0, [$budget]);
+        $table = $this->comparison()->compare([], [$budget]);
 
         $this->assertSame([], $table['income']);
         $this->assertSame([0.0], $table['difference']);
         $this->assertSame([500.0], $table['closing']);
     }
 
-    /** Sin nada elegido ni meses completos no hay columnas, y no es un error. */
+    /** Sin nada elegido no hay columnas, y no es un error. */
     public function testNothingToCompare(): void
     {
-        $this->assertSame([], $this->comparison()->compare($this->nextYear, 0, [])['columns']);
+        $this->assertSame([], $this->comparison()->compare([], [])['columns']);
+    }
+
+    /**
+     * Se pueden ver varios años reales a la vez. Las columnas van por año, y dentro de
+     * cada uno lo real antes que sus presupuestos, se pidan en el orden que se pidan.
+     */
+    public function testColumnsGoByYearWithRealFirst(): void
+    {
+        $next = $this->budget('El que viene', '0.00');
+        $old = $this->budget('Aprobado', '0.00')->setYear(2025);
+        $table = $this->comparison()->compare([2026 => 11, 2025 => 12], [$next, $old]);
+
+        $this->assertSame([
+            ['year' => 2025, 'budget' => null, 'throughMonth' => 12],
+            ['year' => 2025, 'budget' => $old, 'throughMonth' => null],
+            ['year' => 2026, 'budget' => null, 'throughMonth' => 11],
+            ['year' => $this->nextYear, 'budget' => $next, 'throughMonth' => null],
+        ], $table['columns']);
+    }
+
+    /** En enero el año nuevo aún no tiene mes completo, y el anterior sigue disponible entero. */
+    public function testRealYearsInJanuaryKeepThePreviousYear(): void
+    {
+        $this->assertSame(
+            [2027 => 0, 2026 => 12],
+            $this->comparison()->realYears([2026, 2027], new \DateTimeImmutable('2027-01-15')),
+        );
     }
 
     /** Un presupuesto del año que viene con su caja inicial. */
